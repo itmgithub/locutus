@@ -82,14 +82,13 @@ func (s *Service) env(repo *Repo, agentSocket string) []string {
 		"HOME=" + s.opts.BaseDir,
 		"LANG=C.UTF-8",
 		"BORG_BASE_DIR=" + s.opts.BaseDir,
-		"BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=yes",
-		"BORG_RELOCATED_REPO_ACCESS_IS_OK=yes",
 		"BORG_DISPLAY_PASSPHRASE=no",
 		"BORG_CHECK_I_KNOW_WHAT_I_AM_DOING=NO",
 		"BORG_DELETE_I_KNOW_WHAT_I_AM_DOING=NO",
 		"BORG_RSH=ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o UserKnownHostsFile=" +
 			s.opts.KnownHosts,
 	}
+	env = append(env, accessEnv(repo)...)
 	if tz := os.Getenv("TZ"); tz != "" {
 		env = append(env, "TZ="+tz)
 	}
@@ -309,10 +308,13 @@ func (s *Service) ExportTar(ctx context.Context, repo *Repo, archive string, pat
 	return nil
 }
 
-// RemoteEnv is put in front of every borg command that Locutus runs on a
-// remote client. The passphrase is sent on standard input (file descriptor
-// 0), so it never appears on a command line or in the environment.
-const RemoteEnv = "env BORG_PASSPHRASE_FD=0 BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=yes BORG_RELOCATED_REPO_ACCESS_IS_OK=yes"
+// RemoteEnv returns what is put in front of every borg command that Locutus
+// runs on a remote client. The passphrase is sent on standard input (file
+// descriptor 0), so it never appears on a command line or in the
+// environment. The access variables follow the settings of repo.
+func RemoteEnv(repo *Repo) string {
+	return "env BORG_PASSPHRASE_FD=0 " + strings.Join(accessEnv(repo), " ")
+}
 
 // sudoPrefix is put in front of the commands that run with sudo on a
 // client. -n makes sudo fail at once instead of asking for a password.
@@ -322,7 +324,7 @@ const sudoPrefix = "sudo -n "
 // keep their wildcards unquoted so the shell on the client expands them.
 // With sudo, borg runs as root; the BORG_ variables are set by env before
 // sudo and must be kept by sudo (env_keep in sudoers).
-func remoteCommand(args []string, sudo bool, globs ...string) string {
+func remoteCommand(repo *Repo, args []string, sudo bool, globs ...string) string {
 	expand := map[string]bool{}
 	for _, g := range globs {
 		expand[g] = true
@@ -339,7 +341,7 @@ func remoteCommand(args []string, sudo bool, globs ...string) string {
 	if sudo {
 		borg = sudoPrefix + borg
 	}
-	return RemoteEnv + " " + borg + strings.Join(quoted, " ")
+	return RemoteEnv(repo) + " " + borg + strings.Join(quoted, " ")
 }
 
 // Create makes a backup. For a local client borg runs in the container; for
@@ -376,7 +378,7 @@ func (s *Service) Create(ctx context.Context, client Client, repo *Repo, archive
 			globs = append(globs, p)
 		}
 	}
-	cmd := remoteCommand(args, client.Sudo, globs...)
+	cmd := remoteCommand(repo, args, client.Sudo, globs...)
 	fmt.Fprintf(out, "$ ssh %s@%s %s\n", client.User, client.Address, cmd)
 	return remote.Run(ctx, s.hostKeys, remote.Target{Address: client.Address, User: client.User, PrivateKey: client.SSHKey},
 		cmd, strings.NewReader(repo.Passphrase), out, fwd)
@@ -390,7 +392,7 @@ func (s *Service) ClientVersion(ctx context.Context, client Client) (string, err
 	}
 	var out bytes.Buffer
 	rc, err := remote.Run(ctx, s.hostKeys, remote.Target{Address: client.Address, User: client.User, PrivateKey: client.SSHKey},
-		remoteCommand([]string{"--version"}, client.Sudo), strings.NewReader(""), &out, nil)
+		remoteCommand(nil, []string{"--version"}, client.Sudo), strings.NewReader(""), &out, nil)
 	if err != nil {
 		return "", err
 	}

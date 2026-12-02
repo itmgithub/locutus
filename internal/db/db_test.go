@@ -51,6 +51,25 @@ func TestUpgradeFromV10(t *testing.T) {
 		t.Errorf("unexpected defaults %q %q %q", jobEmail, backupEmail, pruneEmail)
 	}
 
+	// Repositories from before v1.3 keep access to unencrypted and relocated
+	// repositories; new ones start without.
+	var unencrypted, relocated bool
+	if err := database.QueryRow(`SELECT allow_unencrypted, allow_relocated FROM systems WHERE name = 'repo'`).Scan(&unencrypted, &relocated); err != nil {
+		t.Fatal(err)
+	}
+	if !unencrypted || !relocated {
+		t.Errorf("existing repository: allow_unencrypted %v, allow_relocated %v, want both true", unencrypted, relocated)
+	}
+	if _, err := database.Exec(`INSERT INTO systems (name, kind, location, created_at) VALUES ('new', 'repository', 'local', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(`SELECT allow_unencrypted, allow_relocated FROM systems WHERE name = 'new'`).Scan(&unencrypted, &relocated); err != nil {
+		t.Fatal(err)
+	}
+	if unencrypted || relocated {
+		t.Errorf("new repository: allow_unencrypted %v, allow_relocated %v, want both false", unencrypted, relocated)
+	}
+
 	// Opening again changes nothing.
 	database.Close()
 	if database, err = Open(path); err != nil {

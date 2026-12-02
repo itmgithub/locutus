@@ -373,5 +373,8 @@ func RepoFor(store *models.Store, repoSys *models.System) (*borg.Repo, error) {
 		PruneSSHKey: sec.PruneSSHKey,
 		Passphrase:  sec.Passphrase,
 		Version:     repoSys.BorgVersion,
+
+		AllowUnencrypted: repoSys.AllowUnencrypted,
+		AllowRelocated:   repoSys.AllowRelocated,
 	}, nil
 }

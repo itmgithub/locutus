@@ -46,7 +46,11 @@ type System struct {
 	HasPruneKey   bool // repositories only: a separate key for prune and compact
 	UseSudo       bool // remote clients only: run borg, tar and stat with "sudo -n"
 	AllowRestore  bool // clients only: files may be restored to the client
-	CreatedAt     time.Time
+	// Repositories only: borg may use the repository when it is unencrypted
+	// and not seen before, or when it has been relocated.
+	AllowUnencrypted bool
+	AllowRelocated   bool
+	CreatedAt        time.Time
 
 	// Repository is filled by GetSystem for client systems.
 	Repository *System
@@ -133,7 +137,7 @@ func ArchivePrefixFor(name string) string {
 
 const systemColumns = `s.id, s.name, s.kind, s.location, s.description, s.host, s.port, s.ssh_user, s.repo_path,
 	s.borg_version, COALESCE(s.repository_id, 0), s.archive_prefix, s.ssh_key != '', s.passphrase != '', s.prune_ssh_key != '', s.use_sudo, s.client_container,
-	s.allow_restore, s.created_at`
+	s.allow_restore, s.allow_unencrypted, s.allow_relocated, s.created_at`
 
 func scanSystem(row interface{ Scan(...any) error }) (*System, error) {
 	var s System
@@ -141,7 +145,7 @@ func scanSystem(row interface{ Scan(...any) error }) (*System, error) {
 	var container bool
 	if err := row.Scan(&s.ID, &s.Name, &s.Kind, &s.Location, &s.Description, &s.Host, &s.Port, &s.SSHUser,
 		&s.RepoPath, &s.BorgVersion, &s.RepositoryID, &s.ArchivePrefix, &s.HasSSHKey, &s.HasPassphrase, &s.HasPruneKey, &s.UseSudo,
-		&container, &s.AllowRestore, &created); err != nil {
+		&container, &s.AllowRestore, &s.AllowUnencrypted, &s.AllowRelocated, &created); err != nil {
 		return nil, notFound(err)
 	}
 	if container {
@@ -230,10 +234,12 @@ func (st *Store) SaveSystem(s *System) error {
 	}
 	if s.ID == 0 {
 		res, err := st.db.Exec(`INSERT INTO systems (name, kind, location, description, host, port, ssh_user, repo_path,
-			borg_version, repository_id, archive_prefix, use_sudo, client_container, allow_restore, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			borg_version, repository_id, archive_prefix, use_sudo, client_container, allow_restore,
+			allow_unencrypted, allow_relocated, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			s.Name, s.Kind, location, s.Description, s.Host, s.Port, s.SSHUser, s.RepoPath,
-			s.BorgVersion, nullID(s.RepositoryID), s.ArchivePrefix, s.UseSudo, container, s.AllowRestore, now())
+			s.BorgVersion, nullID(s.RepositoryID), s.ArchivePrefix, s.UseSudo, container, s.AllowRestore,
+			s.AllowUnencrypted, s.AllowRelocated, now())
 		if err != nil {
 			return err
 		}
@@ -242,9 +248,10 @@ func (st *Store) SaveSystem(s *System) error {
 	}
 	_, err := st.db.Exec(`UPDATE systems SET name = ?, location = ?, description = ?, host = ?, port = ?, ssh_user = ?,
 		repo_path = ?, borg_version = ?, repository_id = ?, archive_prefix = ?, use_sudo = ?, client_container = ?,
-		allow_restore = ? WHERE id = ?`,
+		allow_restore = ?, allow_unencrypted = ?, allow_relocated = ? WHERE id = ?`,
 		s.Name, location, s.Description, s.Host, s.Port, s.SSHUser, s.RepoPath, s.BorgVersion,
-		nullID(s.RepositoryID), s.ArchivePrefix, s.UseSudo, container, s.AllowRestore, s.ID)
+		nullID(s.RepositoryID), s.ArchivePrefix, s.UseSudo, container, s.AllowRestore,
+		s.AllowUnencrypted, s.AllowRelocated, s.ID)
 	return err
 }
 

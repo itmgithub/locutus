@@ -105,6 +105,10 @@
       <label for="passphrase">{{t "system.passphrase"}} <span class="hint">{{if $s.HasPassphrase}}{{t "system.secret_keep"}}{{else}}{{t "system.passphrase_hint"}}{{end}}</span></label>
       <input type="password" id="passphrase" name="passphrase" autocomplete="new-password">
       {{if $s.HasPassphrase}}<label class="check"><input type="checkbox" name="remove_passphrase" value="1"> {{t "system.passphrase_remove"}}</label>{{end}}
+      <label class="check spaced-check"><input type="checkbox" name="allow_unencrypted" value="1" {{if $s.AllowUnencrypted}}checked{{end}}> {{t "system.allow_unencrypted"}}</label>
+      <p class="hint">{{t "system.allow_unencrypted_hint"}}</p>
+      <label class="check spaced-check"><input type="checkbox" name="allow_relocated" value="1" {{if $s.AllowRelocated}}checked{{end}}> {{t "system.allow_relocated"}}</label>
+      <p class="hint">{{t "system.allow_relocated_hint"}}</p>
     {{end}}
     <p class="hint">{{t "system.secrets_hint"}}</p>
 

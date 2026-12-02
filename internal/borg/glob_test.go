@@ -39,13 +39,14 @@ func TestExpandPaths(t *testing.T) {
 }
 
 func TestRemoteCommandGlob(t *testing.T) {
-	cmd := remoteCommand([]string{"create", "--", "ssh://b@h:22/r::a", "/data/sec*", "/etc"}, false, "/data/sec*")
-	want := RemoteEnv + " borg create -- ssh://b@h:22/r::a /data/sec* /etc"
+	cmd := remoteCommand(nil, []string{"create", "--", "ssh://b@h:22/r::a", "/data/sec*", "/etc"}, false, "/data/sec*")
+	want := "env BORG_PASSPHRASE_FD=0 BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=no BORG_RELOCATED_REPO_ACCESS_IS_OK=no borg create -- ssh://b@h:22/r::a /data/sec* /etc"
 	if cmd != want {
 		t.Errorf("got  %q\nwant %q", cmd, want)
 	}
-	cmd = remoteCommand([]string{"--version"}, true)
-	want = RemoteEnv + " sudo -n borg --version"
+	repo := &Repo{AllowUnencrypted: true, AllowRelocated: true}
+	cmd = remoteCommand(repo, []string{"--version"}, true)
+	want = "env BORG_PASSPHRASE_FD=0 BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=yes BORG_RELOCATED_REPO_ACCESS_IS_OK=yes sudo -n borg --version"
 	if cmd != want {
 		t.Errorf("got  %q\nwant %q", cmd, want)
 	}

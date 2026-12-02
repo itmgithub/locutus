@@ -263,7 +263,8 @@ func TestWrapperRestore(t *testing.T) {
 		}
 	}
 	// allowed with sudo (sudo itself may be missing in the test environment)
-	for _, cmd := range []string{sudoStat, sudoTar, RemoteEnv + " sudo -n borg --version"} {
+	for _, cmd := range []string{sudoStat, sudoTar, RemoteEnv(nil) + " sudo -n borg --version",
+		RemoteEnv(&Repo{AllowUnencrypted: true, AllowRelocated: true}) + " sudo -n borg --version"} {
 		if _, errOut, rc := run(true, cmd, strings.NewReader("")); rc == wrapperDenied && strings.Contains(errOut, "not allowed") {
 			t.Errorf("%q refused by the wrapper", cmd)
 		}

@@ -208,6 +208,8 @@ func (a *App) adminSystemSubmit(w http.ResponseWriter, r *http.Request) {
 	if s.IsRepository() {
 		s.RepoPath = formText(r, "repo_path")
 		s.BorgVersion, _ = strconv.Atoi(r.FormValue("borg_version"))
+		s.AllowUnencrypted = r.FormValue("allow_unencrypted") == "1"
+		s.AllowRelocated = r.FormValue("allow_relocated") == "1"
 		if !borg.VersionSupported(s.BorgVersion) {
 			errs = append(errs, "error.borg_version")
 		}

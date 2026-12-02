@@ -92,6 +92,14 @@ make a [backup of the data directory](#backing-up-locutus-itself) before updatin
 version (such as v2.0) comes with an upgrade script that you run once first; its release notes
 say how.
 
+**Updating to v1.3:**
+
+- A repository has two new settings, *Allow access to an unknown unencrypted repository* and
+  *Allow access when the repository has been relocated* (see [Encryption](#encryption)). Earlier
+  versions always allowed both. Existing repositories keep them on after the update; new
+  repositories start with both off. Switch them off for your existing repositories when you do
+  not need them.
+
 **Updating to v1.2:**
 
 - Locutus now listens on port `2224` instead of `3000`. Use `2224:2224` under `ports:` and
@@ -269,6 +277,18 @@ Enter a **passphrase** before initialising the repository and choose an encrypte
 (`repokey-blake2` is a good choice). Keep the passphrase outside Locutus as well, together with an
 export of the repository key (`borg key export`). Without these two you cannot get to your
 backups if Locutus is lost.
+
+Borg protects you against two kinds of swapped repositories, and Locutus leaves that protection
+on unless you switch it off per repository:
+
+- **Allow access to an unknown unencrypted repository**: only needed for a repository without
+  encryption (`--encryption none`). Without it, borg refuses an unencrypted repository it has not
+  used before.
+- **Allow access when the repository has been relocated**: borg remembers where it last found a
+  repository and refuses it when that changes (another host name, port or path). After you have
+  moved a repository on purpose, switch this on until the first backup has run, then off again.
+
+These settings also apply to borg on the clients.
 
 ### Extra protection: append-only
 

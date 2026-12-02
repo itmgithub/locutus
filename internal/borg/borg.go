@@ -20,6 +20,32 @@ type Repo struct {
 	PruneSSHKey string
 	Passphrase  string
 	Version     int // borg major version of the repository
+	// AllowUnencrypted lets borg use an unencrypted repository that it has
+	// not seen before (BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK), and
+	// AllowRelocated one that has moved since it was last used
+	// (BORG_RELOCATED_REPO_ACCESS_IS_OK). Without them borg refuses.
+	AllowUnencrypted bool
+	AllowRelocated   bool
+}
+
+// accessEnv returns the BORG_..._ACCESS_IS_OK variables for repo. They are
+// always set, to "yes" or "no", so borg never waits for an answer; a nil
+// repo allows nothing.
+func accessEnv(repo *Repo) []string {
+	yesNo := func(b bool) string {
+		if b {
+			return "yes"
+		}
+		return "no"
+	}
+	var unencrypted, relocated bool
+	if repo != nil {
+		unencrypted, relocated = repo.AllowUnencrypted, repo.AllowRelocated
+	}
+	return []string{
+		"BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=" + yesNo(unencrypted),
+		"BORG_RELOCATED_REPO_ACCESS_IS_OK=" + yesNo(relocated),
+	}
 }
 
 // ForPrune returns the repository description to use for prune and compact:

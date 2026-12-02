@@ -209,6 +209,14 @@ CREATE TABLE client_containers (
 	PRIMARY KEY (host, port)
 );
 `,
+	// v1.3: per repository, whether borg may use it when it is unencrypted
+	// and unknown, or when it has been relocated. Before v1.3 both were
+	// always allowed; existing repositories keep that, new ones start off.
+	`
+ALTER TABLE systems ADD COLUMN allow_unencrypted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE systems ADD COLUMN allow_relocated INTEGER NOT NULL DEFAULT 0;
+UPDATE systems SET allow_unencrypted = 1, allow_relocated = 1 WHERE kind = 'repository';
+`,
 }
 
 func migrate(database *sql.DB) error {
