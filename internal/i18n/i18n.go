@@ -5,6 +5,7 @@
 package i18n
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -92,9 +93,23 @@ func (t *Translator) Languages() []Language {
 	return list
 }
 
-// Language picks the language for a request: the "lang" cookie first, then
-// the Accept-Language header, then the default language.
+type ctxKey struct{}
+
+// WithLanguage returns r with the language chosen by the logged in user,
+// which goes before the cookie and the browser.
+func WithLanguage(r *http.Request, lang string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), ctxKey{}, lang))
+}
+
+// Language picks the language for a request: the language of the logged in
+// user first, then the "lang" cookie (chosen on the login page), then the
+// Accept-Language header, then the default language.
 func (t *Translator) Language(r *http.Request) string {
+	if lang, ok := r.Context().Value(ctxKey{}).(string); ok {
+		if _, ok := t.catalogs[lang]; ok {
+			return lang
+		}
+	}
 	if c, err := r.Cookie(Cookie); err == nil {
 		if _, ok := t.catalogs[c.Value]; ok {
 			return c.Value

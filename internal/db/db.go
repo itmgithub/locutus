@@ -217,6 +217,12 @@ ALTER TABLE systems ADD COLUMN allow_unencrypted INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE systems ADD COLUMN allow_relocated INTEGER NOT NULL DEFAULT 0;
 UPDATE systems SET allow_unencrypted = 1, allow_relocated = 1 WHERE kind = 'repository';
 `,
+	// v1.4: settings of the user: language ("" = the browser decides) and
+	// the default view of the systems page ("" = list or cards, "diagram").
+	`
+ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN systems_view TEXT NOT NULL DEFAULT '';
+`,
 }
 
 func migrate(database *sql.DB) error {

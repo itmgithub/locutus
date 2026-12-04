@@ -96,3 +96,38 @@
 {{/* How long logging of the given categories is kept. Expects Retention
    (map of category to days) and Categories. */}}
 {{define "retention"}}{{$r := .Retention}}{{t "system.log_retention"}}{{range $i, $c := .Categories}}{{if $i}} ·{{end}} {{t (print "admin.logging.category." $c)}}: {{with index $r $c}}{{t "system.log_retention_days" .}}{{else}}{{t "system.log_retention_forever"}}{{end}}{{end}}.{{end}}
+
+{{/* Diagram of clients and repositories, laid out by controllers/diagram.go.
+   The dot is the *controllers.diagram. */}}
+{{define "diagram"}}
+<svg class="diagram" viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="{{t "admin.systems.view_diagram"}}">
+  <defs>
+    <marker id="dg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="dg-arrow"></path>
+    </marker>
+    <marker id="dg-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="dg-arrow-on"></path>
+    </marker>
+  </defs>
+  <text class="dg-col" x="{{.ClientMid}}" y="20" text-anchor="middle">{{t "admin.systems.clients"}}</text>
+  <text class="dg-col" x="{{.RepoMid}}" y="20" text-anchor="middle">{{t "admin.systems.repositories"}}</text>
+  {{range .Groups}}
+  <g class="dg-host">
+    <title>{{.Title}}</title>
+    <rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="8"></rect>
+    <text x="{{add .X 12}}" y="{{add .Y 19}}">{{.Label}}</text>
+  </g>
+  {{end}}
+  {{range .Edges}}
+  <path class="dg-edge" d="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}" marker-end="url(#dg-arrow)"></path>
+  {{end}}
+  {{range .Nodes}}
+  {{if .Href}}<a class="dg-node dg-{{.Kind}}{{if .Warning}} dg-warning{{end}}{{with .Status}} dg-status-{{.}}{{end}}" href="{{.Href}}" data-id="{{.ID}}">{{else}}<g class="dg-node dg-{{.Kind}} dg-hidden" data-id="{{.ID}}">{{end}}
+    <title>{{.Title}}</title>
+    <rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect>
+    <text class="dg-name" x="{{add .X 12}}" y="{{.NameY}}">{{.Name}}</text>
+    {{if .Sub}}<text class="dg-sub" x="{{add .X 12}}" y="{{.SubY}}">{{.Sub}}</text>{{end}}
+  {{if .Href}}</a>{{else}}</g>{{end}}
+  {{end}}
+</svg>
+{{end}}

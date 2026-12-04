@@ -3,13 +3,54 @@
 <div class="page-header">
   <h1>{{t "admin.systems.title"}}</h1>
   <div class="form-actions flush">
-    <a class="button" href="/admin/systems/repository/new">{{t "admin.systems.new_repository"}}</a>
     <a class="button" href="/admin/systems/client/new">{{t "admin.systems.new_client"}}</a>
+    <a class="button" href="/admin/systems/repository/new">{{t "admin.systems.new_repository"}}</a>
   </div>
 </div>
 <p class="muted section-intro">{{t "admin.systems.intro"}}</p>
+<nav class="view-switch" aria-label="{{t "admin.systems.view"}}">
+  <a href="/admin/systems?view=list"{{if not .Data.Diagram}} aria-current="page"{{end}}>{{t "admin.systems.view_list"}}</a>
+  <a href="/admin/systems?view=diagram"{{if .Data.Diagram}} aria-current="page"{{end}}>{{t "admin.systems.view_diagram"}}</a>
+</nav>
 
-<h2>{{t "admin.systems.repositories"}}</h2>
+{{with .Data.Diagram}}
+{{if or $p.Data.Clients $p.Data.Repositories}}
+<div class="panel diagram-panel">
+{{template "diagram" .}}
+<p class="muted small diagram-legend">{{t "admin.systems.diagram_legend"}}</p>
+</div>
+{{else}}
+<div class="panel"><p class="muted">{{t "admin.systems.no_repositories"}}</p></div>
+{{end}}
+{{else}}
+
+<section class="system-group">
+<h2 class="group-title">{{t "admin.systems.clients"}}</h2>
+{{if .Data.Clients}}
+<table>
+  <thead><tr><th>{{t "system.name"}}</th><th>{{t "system.location"}}</th><th>{{t "system.host"}}</th><th>{{t "system.repository"}}</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Clients}}
+    <tr>
+      <td><a href="/admin/systems/{{.ID}}/edit">{{.Name}}</a>{{if .Description}}<div class="muted small">{{.Description}}</div>{{end}}</td>
+      <td>{{t (print "system.location." .Location)}}</td>
+      <td>{{if .IsRemote}}<code>{{.SSHUser}}@{{.SSHAddress}}</code> <span class="badge {{if .HasSSHKey}}ok{{else}}missing{{end}}">{{t "system.ssh_key"}}</span>{{if and .UseSudo (not .IsLocutusClient)}} <span class="badge">sudo</span>{{end}}{{else}}<span class="muted">{{t "system.container"}}</span>{{end}}</td>
+      <td>{{index $p.Data.RepoNames .RepositoryID}}</td>
+      <td class="actions">
+        <a class="button small secondary" href="/admin/systems/{{.ID}}/edit">{{t "common.edit"}}</a>
+        {{template "delete-button" dict "Action" (print "/admin/systems/" .ID "/delete") "CSRF" $p.CSRF "Label" (t "common.delete") "Confirm" (t "admin.systems.confirm_delete" .Name)}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="panel"><p class="muted">{{t "admin.systems.no_clients"}}</p></div>
+{{end}}
+</section>
+
+<section class="system-group">
+<h2 class="group-title">{{t "admin.systems.repositories"}}</h2>
 {{if .Data.Repositories}}
 <table>
   <thead><tr><th>{{t "system.name"}}</th><th>{{t "system.location"}}</th><th>{{t "system.repository_location"}}</th><th>{{t "system.secrets"}}</th><th></th></tr></thead>
@@ -34,27 +75,6 @@
 {{else}}
 <div class="panel"><p class="muted">{{t "admin.systems.no_repositories"}}</p></div>
 {{end}}
-
-<h2>{{t "admin.systems.clients"}}</h2>
-{{if .Data.Clients}}
-<table>
-  <thead><tr><th>{{t "system.name"}}</th><th>{{t "system.location"}}</th><th>{{t "system.host"}}</th><th>{{t "system.repository"}}</th><th></th></tr></thead>
-  <tbody>
-  {{range .Data.Clients}}
-    <tr>
-      <td><a href="/admin/systems/{{.ID}}/edit">{{.Name}}</a>{{if .Description}}<div class="muted small">{{.Description}}</div>{{end}}</td>
-      <td>{{t (print "system.location." .Location)}}</td>
-      <td>{{if .IsRemote}}<code>{{.SSHUser}}@{{.SSHAddress}}</code> <span class="badge {{if .HasSSHKey}}ok{{else}}missing{{end}}">{{t "system.ssh_key"}}</span>{{if and .UseSudo (not .IsLocutusClient)}} <span class="badge">sudo</span>{{end}}{{else}}<span class="muted">{{t "system.container"}}</span>{{end}}</td>
-      <td>{{index $p.Data.RepoNames .RepositoryID}}</td>
-      <td class="actions">
-        <a class="button small secondary" href="/admin/systems/{{.ID}}/edit">{{t "common.edit"}}</a>
-        {{template "delete-button" dict "Action" (print "/admin/systems/" .ID "/delete") "CSRF" $p.CSRF "Label" (t "common.delete") "Confirm" (t "admin.systems.confirm_delete" .Name)}}
-      </td>
-    </tr>
-  {{end}}
-  </tbody>
-</table>
-{{else}}
-<div class="panel"><p class="muted">{{t "admin.systems.no_clients"}}</p></div>
+</section>
 {{end}}
 {{end}}

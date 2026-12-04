@@ -59,6 +59,37 @@
     }
   });
 
+  // The systems diagram: under the mouse (or keyboard focus) an item, its
+  // lines and the items at the other end of them are highlighted.
+  function initDiagram(svg) {
+    var edges = svg.querySelectorAll(".dg-edge");
+    function node(id) { return svg.querySelector('.dg-node[data-id="' + id + '"]'); }
+    function clear() {
+      svg.classList.remove("focus");
+      svg.querySelectorAll(".on").forEach(function (el) { el.classList.remove("on"); });
+    }
+    function focus(id) {
+      clear();
+      svg.classList.add("focus");
+      node(id).classList.add("on");
+      edges.forEach(function (e) {
+        var from = e.getAttribute("data-from"), to = e.getAttribute("data-to");
+        if (from === id || to === id) {
+          e.classList.add("on");
+          var other = node(from === id ? to : from);
+          if (other) { other.classList.add("on"); }
+        }
+      });
+    }
+    svg.querySelectorAll(".dg-node").forEach(function (n) {
+      var id = n.getAttribute("data-id");
+      n.addEventListener("mouseenter", function () { focus(id); });
+      n.addEventListener("focus", function () { focus(id); });
+      n.addEventListener("mouseleave", clear);
+      n.addEventListener("blur", clear);
+    });
+  }
+
   // A page restored from the back/forward cache must not keep busy buttons.
   window.addEventListener("pageshow", function (e) {
     if (!e.persisted) {
@@ -341,6 +372,7 @@
     }
     document.querySelectorAll(".schedule-editor[data-preview-url]").forEach(initScheduleEditor);
     document.querySelectorAll(".tree[data-tree-url]").forEach(initTree);
+    document.querySelectorAll("svg.diagram").forEach(initDiagram);
     var reload = document.querySelector("[data-reload]");
     if (reload) {
       setTimeout(function () { window.location.reload(); }, parseInt(reload.getAttribute("data-reload"), 10) * 1000);

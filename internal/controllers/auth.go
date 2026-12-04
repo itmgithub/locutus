@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"itmon.nl/locutus/internal/auth"
-	"itmon.nl/locutus/internal/mail"
 	"itmon.nl/locutus/internal/models"
 	"itmon.nl/locutus/internal/views"
 )
@@ -30,6 +29,9 @@ func validatePassword(password, repeat string) []string {
 	if len(password) < auth.MinPasswordLength {
 		errs = append(errs, "error.password_short")
 	}
+	if len(password) > auth.MaxPasswordBytes {
+		errs = append(errs, "error.password_long")
+	}
 	if password != repeat {
 		errs = append(errs, "error.password_mismatch")
 	}
@@ -39,9 +41,12 @@ func validatePassword(password, repeat string) []string {
 func (a *App) translateAll(r *http.Request, keys []string) []string {
 	out := make([]string, len(keys))
 	for i, k := range keys {
-		if k == "error.password_short" {
+		switch k {
+		case "error.password_short":
 			out[i] = a.t(r, k, auth.MinPasswordLength)
-		} else {
+		case "error.password_long":
+			out[i] = a.t(r, k, auth.MaxPasswordBytes)
+		default:
 			out[i] = a.t(r, k)
 		}
 	}
@@ -116,6 +121,11 @@ func (a *App) loginForm(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	username := formText(r, "username")
+	if wait := a.logins.wait(username); wait > 0 {
+		log.Printf("login: attempt for %q from %s refused, %s left to wait", username, clientAddr(r), wait.Round(time.Second))
+		a.loginPage(w, r, http.StatusTooManyRequests, username, []string{a.t(r, "error.login_throttled", waitMinutes(wait))})
+		return
+	}
 	u, err := a.store.GetLocalUser(username)
 	if err != nil {
 		auth.CheckPasswordTiming()
@@ -124,80 +134,31 @@ func (a *App) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		if err != nil && !errors.Is(err, models.ErrNotFound) {
 			log.Printf("login: %v", err)
 		}
-		a.loginPage(w, r, http.StatusUnauthorized, username, []string{a.t(r, "error.login_failed")})
+		msg := a.t(r, "error.login_failed")
+		if delay := a.logins.fail(username); delay > 0 {
+			log.Printf("login: failed login for %q from %s, next attempt in %s", username, clientAddr(r), delay)
+			msg += " " + a.t(r, "error.login_throttled", waitMinutes(delay))
+		} else {
+			log.Printf("login: failed login for %q from %s", username, clientAddr(r))
+		}
+		a.loginPage(w, r, http.StatusUnauthorized, username, []string{msg})
 		return
 	}
+	a.logins.reset(username)
 	a.startSession(w, r, u)
 }
 
+// waitMinutes rounds a waiting time up to whole minutes.
+func waitMinutes(d time.Duration) int {
+	return int((d + time.Minute - 1) / time.Minute)
+}
+
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		a.store.DeleteSession(c.Value)
+	if token := sessionToken(r); token != "" {
+		a.store.DeleteSession(token)
 	}
 	a.setCookie(w, r, sessionCookie, "", -1)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
-}
-
-func (a *App) accountForm(w http.ResponseWriter, r *http.Request) {
-	if !currentUser(r).IsLocal() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	a.render(w, r, http.StatusOK, "account", &views.Page{Title: a.t(r, "account.title")})
-}
-
-// accountSubmit lets a local user change the own password.
-func (a *App) accountSubmit(w http.ResponseWriter, r *http.Request) {
-	u := currentUser(r)
-	if !u.IsLocal() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	errs := validatePassword(r.FormValue("password"), r.FormValue("password2"))
-	if !auth.CheckPassword(u.PasswordHash, r.FormValue("current")) {
-		errs = append([]string{"error.current_password"}, errs...)
-	}
-	if len(errs) > 0 {
-		a.render(w, r, http.StatusUnprocessableEntity, "account", &views.Page{Title: a.t(r, "account.title"), Errors: a.translateAll(r, errs)})
-		return
-	}
-	hash, err := auth.HashPassword(r.FormValue("password"))
-	if err == nil {
-		err = a.store.SetUserPassword(u.ID, hash)
-	}
-	if err != nil {
-		a.serverError(w, r, err)
-		return
-	}
-	a.flash(w, r, "success", "account.changed")
-	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-// accountEmailSubmit lets a local user change the own email address, to
-// which the output of the jobs they start is mailed by default. Users of an
-// identity provider get their address from the provider.
-func (a *App) accountEmailSubmit(w http.ResponseWriter, r *http.Request) {
-	u := currentUser(r)
-	if !u.IsLocal() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	email := formText(r, "email")
-	if email != "" {
-		addr, err := mail.ParseAddress(email)
-		if err != nil {
-			a.render(w, r, http.StatusUnprocessableEntity, "account", &views.Page{Title: a.t(r, "account.title"),
-				Errors: []string{a.t(r, "error.email_invalid")}})
-			return
-		}
-		email = addr
-	}
-	if err := a.store.SetUserEmail(u.ID, email); err != nil {
-		a.serverError(w, r, err)
-		return
-	}
-	a.flash(w, r, "success", "account.email_changed")
-	http.Redirect(w, r, "/account", http.StatusSeeOther)
 }
 
 // enabledProvider loads an active provider of the expected type from the path.

@@ -154,23 +154,30 @@ singletons apart from immutable tables (and `pushLocks` in `controllers/containe
 [controllers/app.go](internal/controllers/app.go) builds the chain, outermost first:
 
 ```
-securityHeaders → loadSession → requireSetup → checkCSRF → ServeMux → [requireRole →] handler
+securityHeaders → loadSession → requireSetup → CrossOriginProtection → checkCSRF → ServeMux → [requireRole →] handler
 ```
 
 | Middleware | Does |
 |------------|------|
-| `securityHeaders` | CSP (`default-src 'self'`, so no inline scripts or styles), `X-Frame-Options`, HSTS when HTTPS |
-| `loadSession` | session cookie → `models.User` in the request context; read it with `currentUser(r)` |
+| `securityHeaders` | CSP (`default-src 'self'`, so no inline scripts or styles), `X-Frame-Options`, COOP/CORP, `Cache-Control: no-store` (except `/static/`), HSTS when HTTPS |
+| `loadSession` | session cookie → `models.User` in the request context; read it with `currentUser(r)`. Sessions are stored by the SHA-256 of the token and extended on every request (idle timeout `LOCUTUS_SESSION_TIMEOUT`) |
+| `CrossOriginProtection` | Go's `http.CrossOriginProtection`: refuses cross-site POSTs by `Sec-Fetch-Site`/`Origin`; the SAML ACS endpoint is exempt |
 | `requireSetup` | redirects everything to `/setup` until the first user exists (cached in `setupDone`) |
 | `checkCSRF` | every POST must carry the `csrf` form field equal to the `locutus_csrf` cookie (double submit cookie); only the SAML ACS endpoint is exempt |
 | `requireLogin` / `requireRole` | per route; wrapped via the small helpers `admin(...)`, `view(...)`, `restore(...)`, `backup(...)` in `Routes()` |
+
+Failed local logins are limited per username in memory by `loginThrottle`
+([throttle.go](internal/controllers/throttle.go)). Security events are logged with `App.audit`
+(`audit:` lines) and the login handlers (`login:` lines).
 
 ### Route groups
 
 All routes are listed in one place, `App.Routes()`. Reading that function is the fastest way to
 find the handler of a page.
 
-- `/setup`, `/login`, `/logout`, `/language`, `/account`, `/auth/...` — authentication ([auth.go](internal/controllers/auth.go)).
+- `/setup`, `/login`, `/logout`, `/language`, `/auth/...` — authentication ([auth.go](internal/controllers/auth.go)).
+- `/settings` — language, default systems view, own password and email ([settings.go](internal/controllers/settings.go)). The language of a logged in user is put in the request context (`i18n.WithLanguage`) and goes before the cookie and the browser.
+- The diagram of the systems pages is laid out in [diagram.go](internal/controllers/diagram.go) and drawn by the `diagram` template in `_partials.html`.
 - `/admin/...` — admin only: users and identity providers ([admin.go](internal/controllers/admin.go)),
   systems ([admin_systems.go](internal/controllers/admin_systems.go)), client containers
   ([containers.go](internal/controllers/containers.go)), logging ([admin_logging.go](internal/controllers/admin_logging.go)),

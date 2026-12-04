@@ -22,8 +22,11 @@ const (
 	sessionCookie = "locutus_session"
 	csrfCookie    = "locutus_csrf"
 	flashCookie   = "locutus_flash"
-	sessionTTL    = 12 * time.Hour
 )
+
+// TODO: name the session and CSRF cookies with the __Host- prefix, so that
+// a sibling subdomain cannot set them. That requires HTTPS (Secure) and logs
+// everybody out once, so it waits for a release where HTTPS is required.
 
 type ctxKey int
 
@@ -39,12 +42,17 @@ type App struct {
 	sched *scheduler.Scheduler
 	// setupDone caches that the first admin has been created.
 	setupDone atomic.Bool
+	// logins limits failed local logins per username.
+	logins *loginThrottle
 }
 
 // New creates the application controllers.
 func New(cfg *config.Config, store *models.Store, view *views.Renderer, tr *i18n.Translator,
 	b *borg.Service, sched *scheduler.Scheduler) *App {
-	a := &App{cfg: cfg, store: store, view: view, tr: tr, borg: b, sched: sched}
+	if cfg.SessionTimeout <= 0 {
+		cfg.SessionTimeout = config.DefaultSessionTimeout
+	}
+	a := &App{cfg: cfg, store: store, view: view, tr: tr, borg: b, sched: sched, logins: newLoginThrottle()}
 	go a.purgeLoop()
 	return a
 }
@@ -78,9 +86,13 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.HandleFunc("POST /language", a.setLanguage)
 	mux.HandleFunc("GET /norole", a.requireLogin(a.noRole))
-	mux.HandleFunc("GET /account", a.requireLogin(a.accountForm))
-	mux.HandleFunc("POST /account", a.requireLogin(a.accountSubmit))
-	mux.HandleFunc("POST /account/email", a.requireLogin(a.accountEmailSubmit))
+	mux.HandleFunc("GET /settings", a.requireLogin(a.settingsForm))
+	mux.HandleFunc("POST /settings", a.requireLogin(a.settingsSubmit))
+	mux.HandleFunc("POST /settings/password", a.requireLogin(a.passwordSubmit))
+	mux.HandleFunc("POST /settings/email", a.requireLogin(a.emailSubmit))
+	mux.HandleFunc("GET /account", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/settings", http.StatusMovedPermanently)
+	})
 
 	// External identity providers.
 	mux.HandleFunc("GET /auth/oidc/{id}/login", a.oidcLogin)
@@ -113,6 +125,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/systems/{id}/genkey", admin(a.adminSystemGenerateKey))
 	mux.HandleFunc("POST /admin/systems/{id}/test", admin(a.adminSystemTest))
 	mux.HandleFunc("POST /admin/systems/{id}/init", admin(a.adminSystemInit))
+	mux.HandleFunc("POST /admin/systems/{id}/keyexport", admin(a.adminSystemKeyExport))
 	mux.HandleFunc("POST /admin/systems/{id}/delete", admin(a.adminDeleteSystem))
 	mux.HandleFunc("POST /admin/systems/{id}/container/genkey", admin(a.adminContainerGenerateKey))
 	mux.HandleFunc("POST /admin/systems/{id}/container/push", admin(a.adminContainerPush))
@@ -149,7 +162,15 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /systems/{id}/schedule/preview", backup(a.schedulePreview))
 	mux.HandleFunc("POST /systems/{id}/run/{kind}", backup(a.planRunNow))
 
-	return a.securityHeaders(a.loadSession(a.requireSetup(a.checkCSRF(mux))))
+	// Next to the CSRF token, cross-origin POSTs are refused based on the
+	// Sec-Fetch-Site and Origin headers of the browser. The SAML assertion
+	// consumer is exempt: the IdP posts to it from another site.
+	cop := http.NewCrossOriginProtection()
+	cop.AddInsecureBypassPattern("POST /auth/saml/{id}/acs")
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.errorPage(w, r, http.StatusForbidden, "error.csrf")
+	}))
+	return a.securityHeaders(a.loadSession(a.requireSetup(cop.Handler(a.checkCSRF(mux)))))
 }
 
 func (a *App) securityHeaders(next http.Handler) http.Handler {
@@ -158,7 +179,17 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		// Pages and downloads can hold backup contents, logging and keys:
+		// browsers and proxies must not store them. Only the embedded CSS,
+		// JavaScript and icon may be cached.
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			h.Set("Cache-Control", "no-store")
+		}
 		if a.secureCookies(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
@@ -170,8 +201,11 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 func (a *App) loadSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-			if u, err := a.store.SessionUser(c.Value); err == nil {
+			if u, err := a.store.SessionUser(c.Value, a.cfg.SessionTimeout); err == nil {
 				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+				if u.Language != "" {
+					r = i18n.WithLanguage(r, u.Language)
+				}
 			}
 		}
 		next.ServeHTTP(w, r)

@@ -66,6 +66,8 @@ h2 { font-size: 19px; margin: 28px 0 12px; }
 .crumbs { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
 .section-intro { margin-top: -6px; }
 .spaced { margin-top: 24px; }
+.system-group + .system-group { margin-top: 32px; border-top: 1px solid var(--border); }
+.group-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 10px; }
 .flash, .errors { padding: 10px 14px; border-radius: 4px; margin-bottom: 16px; }
 .flash.success { background: var(--success-bg); color: var(--success); }
 .flash.info { background: var(--info-bg); color: var(--primary-dark); }
@@ -243,3 +245,34 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .notify-panel label { display: block; font-weight: normal; margin-bottom: 6px; }
 .notify-panel input { max-width: 420px; }
 @media (prefers-reduced-motion: reduce) { .accordion, .accordion.open, .caret { transition: none; } }
+
+/* Systems page: list or diagram view. */
+.view-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin: 4px 0 8px; font-size: 14px; }
+.view-switch a { padding: 5px 14px; color: var(--muted); text-decoration: none; background: var(--panel); }
+.view-switch a + a { border-left: 1px solid var(--border); }
+.view-switch a[aria-current] { background: var(--info-bg); color: var(--primary-dark); font-weight: 600; }
+.diagram-panel { padding: 12px; overflow-x: auto; }
+.diagram { display: block; width: 100%; min-width: 640px; height: auto; font-size: 13px; }
+.diagram .dg-col { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.diagram .dg-host rect { fill: var(--bg); stroke: var(--border); stroke-dasharray: 4 3; }
+.diagram .dg-host text { fill: var(--muted); font-size: 12px; }
+.diagram .dg-node rect { fill: var(--panel); stroke: var(--border); stroke-width: 1.2; }
+.diagram .dg-node.dg-client rect { stroke: #7aa7d9; }
+.diagram .dg-node.dg-repository rect { stroke: #8fbf9a; }
+.diagram .dg-node.dg-warning rect { stroke: var(--danger); stroke-dasharray: 3 2; }
+.diagram .dg-name { fill: var(--text); font-weight: 600; font-size: 14px; }
+.diagram .dg-sub { fill: var(--muted); font-size: 12px; }
+.diagram .dg-node:hover rect, .diagram .dg-node:focus rect, .diagram .dg-node.on rect { stroke: var(--primary); stroke-width: 2; }
+.diagram .dg-edge { fill: none; stroke: #a8b6c4; stroke-width: 1.5; transition: opacity .15s; }
+.diagram .dg-arrow { fill: #a8b6c4; }
+.diagram.focus .dg-edge { opacity: .2; }
+.diagram.focus .dg-edge.on { opacity: 1; stroke: var(--primary); stroke-width: 2.2; marker-end: url(#dg-arrow-on); }
+.diagram .dg-arrow-on { fill: var(--primary); }
+.diagram-legend { margin: 8px 4px 0; }
+.diagram .dg-node.dg-hidden rect { fill: var(--bg); stroke: var(--border); stroke-dasharray: 4 3; }
+.diagram .dg-hidden .dg-name { fill: var(--muted); font-weight: 500; }
+.diagram .dg-status-success .dg-sub { fill: var(--success); }
+.diagram .dg-status-warning .dg-sub { fill: var(--warning); }
+.diagram .dg-status-failed .dg-sub { fill: var(--danger); }
+.diagram .dg-status-running .dg-sub { fill: var(--primary); }
+.diagram.focus .dg-node:not(.on) { opacity: .55; }

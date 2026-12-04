@@ -218,6 +218,16 @@ func (s *Service) Info(ctx context.Context, repo *Repo) (string, error) {
 	return string(out), err
 }
 
+// KeyExport returns the export of the repository key (borg key export), as
+// text that borg key import (with --paper for the paper format) accepts.
+func (s *Service) KeyExport(ctx context.Context, repo *Repo, paper bool) ([]byte, error) {
+	d, err := driver(repo)
+	if err != nil {
+		return nil, err
+	}
+	return s.output(ctx, repo, d.KeyExportArgs(repo.Location, paper))
+}
+
 // Archives lists the archives of a repository, newest first. glob limits the
 // list to the archives of one client.
 func (s *Service) Archives(ctx context.Context, repo *Repo, glob string) ([]Archive, error) {

@@ -15,7 +15,7 @@
 
 {{if $d.Tested}}
 <div class="panel test-result {{if $d.TestOK}}ok{{else}}failed{{end}}">
-  <h2>{{if $d.TestOK}}{{t "admin.systems.test_ok"}}{{else}}{{t "admin.systems.test_failed"}}{{end}}</h2>
+  <h2>{{if $d.ResultTitle}}{{$d.ResultTitle}}{{else if $d.TestOK}}{{t "admin.systems.test_ok"}}{{else}}{{t "admin.systems.test_failed"}}{{end}}</h2>
   {{if $d.TestOutput}}<pre class="code">{{$d.TestOutput}}</pre>{{end}}
   {{with $d.HostKeyOffer}}
   <p>{{t "container.host_key_compare"}}</p>
@@ -203,6 +203,19 @@
       <button type="submit" class="secondary">{{t "admin.systems.init"}}</button>
     </form>
     {{if $d.ClientCount}}<p class="muted small">{{t "admin.systems.client_count" $d.ClientCount}}</p>{{end}}
+  </div>
+
+  <div class="panel" id="key-export">
+    <h2>{{t "admin.systems.key_export_title"}}</h2>
+    <p class="muted">{{t "admin.systems.key_export_hint"}}</p>
+    <form method="post" action="/admin/systems/{{$s.ID}}/keyexport" class="inline-form">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <select name="format" aria-label="{{t "admin.systems.key_export_format"}}">
+        <option value="text">{{t "admin.systems.key_export_text"}}</option>
+        <option value="paper">{{t "admin.systems.key_export_paper"}}</option>
+      </select>
+      <button type="submit" class="secondary">{{t "admin.systems.key_export"}}</button>
+    </form>
   </div>
   {{end}}
 

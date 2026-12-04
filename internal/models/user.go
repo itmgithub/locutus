@@ -50,6 +50,18 @@ type User struct {
 	Role         string
 	CreatedAt    time.Time
 	LastLoginAt  time.Time
+	// Settings chosen by the user.
+	Language    string // "" lets the browser decide
+	SystemsView string // default view of the systems page: "" (list or cards) or ViewDiagram
+}
+
+// ViewDiagram is the diagram view of the systems page.
+const ViewDiagram = "diagram"
+
+// SetUserSettings stores the language and default systems view of a user.
+func (s *Store) SetUserSettings(id int64, language, systemsView string) error {
+	_, err := s.db.Exec(`UPDATE users SET language = ?, systems_view = ? WHERE id = ?`, language, systemsView, id)
+	return err
 }
 
 // CanView reports whether the user may see backups of assigned systems.
@@ -75,7 +87,7 @@ func (u *User) Name() string {
 }
 
 const userColumns = `u.id, u.username, u.display_name, u.email, u.password_hash, COALESCE(u.provider_id, 0),
-	COALESCE(p.name, ''), COALESCE(p.type, ''), u.subject, u.role, u.created_at, u.last_login_at`
+	COALESCE(p.name, ''), COALESCE(p.type, ''), u.subject, u.role, u.created_at, u.last_login_at, u.language, u.systems_view`
 
 const userFrom = ` FROM users u LEFT JOIN identity_providers p ON p.id = u.provider_id `
 
@@ -83,7 +95,7 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
 	var created, lastLogin int64
 	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.ProviderID,
-		&u.ProviderName, &u.ProviderType, &u.Subject, &u.Role, &created, &lastLogin); err != nil {
+		&u.ProviderName, &u.ProviderType, &u.Subject, &u.Role, &created, &lastLogin, &u.Language, &u.SystemsView); err != nil {
 		return nil, notFound(err)
 	}
 	u.CreatedAt = time.Unix(created, 0)

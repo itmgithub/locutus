@@ -32,6 +32,11 @@ func TestV1Args(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("create args\n got %q\nwant %q", got, want)
 	}
+	got = d.KeyExportArgs("/repo", true)
+	want = []string{"key", "export", "--lock-wait", "600", "--paper", "--", "/repo"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("key export args\n got %q\nwant %q", got, want)
+	}
 	got = d.PruneArgs("/repo", "web.*", Retention{Hourly: 24, Daily: 7, Weekly: 4, Monthly: 6})
 	want = []string{"prune", "--info", "--list", "--stats", "--show-rc", "--lock-wait", "600", "--keep-hourly", "24", "--keep-daily", "7",
 		"--keep-weekly", "4", "--keep-monthly", "6", "--glob-archives", "web.*", "--", "/repo"}

@@ -8,9 +8,12 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"itmon.nl/locutus/internal/tlsutil"
 )
@@ -35,6 +38,9 @@ type Config struct {
 	SecretKey     string
 	SecretKeyFile string
 
+	// SessionTimeout logs a user out after this long without any request.
+	SessionTimeout time.Duration
+
 	BorgBinary     string
 	BorgBaseDir    string // borg cache, config and security data
 	KnownHostsFile string // SSH host keys of repositories and clients (trust on first use)
@@ -58,6 +64,7 @@ func Load() *Config {
 		ExtraCAs:        tlsutil.SplitPaths(env("EXTRA_CA_CERTS", "")),
 		SecretKey:       env("SECRET_KEY", ""),
 		SecretKeyFile:   env("SECRET_KEY_FILE", filepath.Join(dataDir, "secret.key")),
+		SessionTimeout:  minutes("SESSION_TIMEOUT", DefaultSessionTimeout),
 		BorgBinary:      env("BORG_BINARY", "borg"),
 		BorgBaseDir:     env("BORG_BASE_DIR", filepath.Join(dataDir, "borg")),
 		KnownHostsFile:  env("KNOWN_HOSTS_FILE", filepath.Join(dataDir, "ssh", "known_hosts")),
@@ -118,6 +125,24 @@ func (c *Config) TLSConfig() (*tls.Config, error) {
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{cert},
 	}, nil
+}
+
+// DefaultSessionTimeout is used when LOCUTUS_SESSION_TIMEOUT is not set.
+const DefaultSessionTimeout = 30 * time.Minute
+
+// minutes reads LOCUTUS_<key> as a whole number of minutes; a missing or
+// invalid value gives def.
+func minutes(key string, def time.Duration) time.Duration {
+	v := env(key, "")
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		log.Printf("ignoring %s%s=%q: give a whole number of minutes", Prefix, key, v)
+		return def
+	}
+	return time.Duration(n) * time.Minute
 }
 
 // env returns the value of LOCUTUS_<key>, or def when it is not set.

@@ -74,28 +74,79 @@ type systemRow struct {
 	Plan       *models.BackupPlan
 }
 
+// systemsData is the overview of the assigned systems: the clients first,
+// because those are the ones looked at most.
+type systemsData struct {
+	Clients      []systemRow
+	Repositories []systemRow
+	// Diagram is set when the diagram view is chosen (?view=diagram).
+	Diagram *diagram
+}
+
+// userDiagram builds the diagram of the systems assigned to the user. The
+// repository of an assigned client that is not assigned itself is added as
+// an anonymous item: no name and, instead of its id, a negative number, so
+// that the page reveals nothing about it.
+func (a *App) userDiagram(r *http.Request, data systemsData) (*diagram, error) {
+	v := &diagramView{lastBackup: map[int64]*models.Job{}, hidden: map[int64]bool{}}
+	var repos, clients []*models.System
+	assigned := map[int64]bool{}
+	for _, row := range data.Repositories {
+		repos = append(repos, row.System)
+		assigned[row.System.ID] = true
+	}
+	anonymous := map[int64]int64{} // repository id → negative id in the diagram
+	for _, row := range data.Clients {
+		c := row.System
+		if row.LastBackup != nil {
+			v.lastBackup[c.ID] = row.LastBackup
+		}
+		if id := c.RepositoryID; id != 0 && !assigned[id] {
+			if anonymous[id] == 0 {
+				anonymous[id] = -int64(len(anonymous) + 1)
+				v.hidden[anonymous[id]] = true
+				repos = append(repos, &models.System{ID: anonymous[id], Kind: models.KindRepository})
+			}
+			cp := *c
+			cp.RepositoryID = anonymous[id]
+			cp.Repository = nil
+			c = &cp
+		}
+		clients = append(clients, c)
+	}
+	return a.buildDiagram(r, repos, clients, v), nil
+}
+
 func (a *App) systems(w http.ResponseWriter, r *http.Request) {
 	list, err := a.store.ListUserSystems(currentUser(r).ID)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
-	rows := make([]systemRow, 0, len(list))
+	var data systemsData
 	for _, s := range list {
 		row := systemRow{System: s}
-		if s.IsClient() {
-			if row.LastBackup, err = a.store.LastJob(s.ID, models.JobBackup); err != nil {
-				a.serverError(w, r, err)
-				return
-			}
-			if row.Plan, err = a.store.GetPlan(s.ID); err != nil {
-				a.serverError(w, r, err)
-				return
-			}
+		if !s.IsClient() {
+			data.Repositories = append(data.Repositories, row)
+			continue
 		}
-		rows = append(rows, row)
+		if row.LastBackup, err = a.store.LastJob(s.ID, models.JobBackup); err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		if row.Plan, err = a.store.GetPlan(s.ID); err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		data.Clients = append(data.Clients, row)
 	}
-	a.render(w, r, http.StatusOK, "systems", &views.Page{Title: a.t(r, "systems.title"), Data: rows})
+	if systemsView(r) == models.ViewDiagram {
+		if data.Diagram, err = a.userDiagram(r, data); err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+	}
+	a.render(w, r, http.StatusOK, "systems", &views.Page{Title: a.t(r, "systems.title"), Data: data})
 }
 
 type overviewData struct {
@@ -111,6 +162,9 @@ type overviewData struct {
 	Running    bool
 	Retention  map[string]int // days of logging kept per category, 0 = forever
 	Notify     notifyField    // "mail the output to" of Back up now and Prune now
+	// RepositoryAssigned: the repository of a client is assigned to the user
+	// too, so its name may be shown.
+	RepositoryAssigned bool
 }
 
 // systemOverview shows the archives, backup jobs and restores of a system.
@@ -122,6 +176,10 @@ func (a *App) systemOverview(w http.ResponseWriter, r *http.Request) {
 	data := overviewData{System: s, Repository: repositoryOf(s), Running: a.sched.IsRunning(s.ID), Notify: a.notifyField(r)}
 	ids, err := a.historyIDs(s)
 	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	if data.RepositoryAssigned, err = a.store.UserHasSystem(currentUser(r).ID, data.Repository.ID); err != nil {
 		a.serverError(w, r, err)
 		return
 	}

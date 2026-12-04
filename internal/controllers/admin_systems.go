@@ -24,6 +24,8 @@ type adminSystemsData struct {
 	Repositories []*models.System
 	Clients      []*models.System
 	RepoNames    map[int64]string
+	// Diagram is set when the diagram view is chosen (?view=diagram).
+	Diagram *diagram
 }
 
 func (a *App) adminSystems(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +43,9 @@ func (a *App) adminSystems(w http.ResponseWriter, r *http.Request) {
 			data.Clients = append(data.Clients, s)
 		}
 	}
+	if systemsView(r) == models.ViewDiagram {
+		data.Diagram = a.buildDiagram(r, data.Repositories, data.Clients, &diagramView{admin: true})
+	}
 	a.render(w, r, http.StatusOK, "admin_systems", &views.Page{Title: a.t(r, "admin.systems.title"), Data: data})
 }
 
@@ -54,6 +59,7 @@ type systemFormData struct {
 	PrunePublicKey  string
 	PruneFinger     string
 	TestOutput      string
+	ResultTitle     string // replaces "Test passed/failed" above TestOutput
 	TestOK          bool
 	Tested          bool
 	EncryptionModes []string
@@ -319,6 +325,7 @@ func (a *App) adminSystemSubmit(w http.ResponseWriter, r *http.Request) {
 	} else {
 		a.pushAffected(r, &before, s)
 	}
+	a.audit(r, "%s %q (id %d) saved", s.Kind, s.Name, s.ID)
 	a.flash(w, r, "success", "admin.systems.saved", s.Name)
 	http.Redirect(w, r, "/admin/systems/"+itoa(s.ID)+"/edit", http.StatusSeeOther)
 }
@@ -356,6 +363,7 @@ func (a *App) adminSystemUsers(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "users of %s %q (id %d) set to %v", s.Kind, s.Name, s.ID, ids)
 	a.flash(w, r, "success", "admin.systems.users_saved", s.Name)
 	http.Redirect(w, r, "/admin/systems/"+itoa(s.ID)+"/edit#users", http.StatusSeeOther)
 }
@@ -398,6 +406,7 @@ func (a *App) adminSystemGenerateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.pushAffected(r, s)
+	a.audit(r, "new SSH key pair (prune: %t) generated for %s %q (id %d)", prune, s.Kind, s.Name, s.ID)
 	a.flash(w, r, "success", "admin.systems.key_generated")
 	http.Redirect(w, r, "/admin/systems/"+itoa(s.ID)+"/edit"+anchor, http.StatusSeeOther)
 }
@@ -498,6 +507,47 @@ func (a *App) adminSystemInit(w http.ResponseWriter, r *http.Request) {
 	a.renderTestResult(w, r, s, out, err)
 }
 
+// adminSystemKeyExport downloads the export of the repository key (borg key
+// export), as plain text or in the paper format. The key in the export is
+// still protected by the passphrase of the repository.
+func (a *App) adminSystemKeyExport(w http.ResponseWriter, r *http.Request) {
+	s := a.systemFromPath(w, r)
+	if s == nil {
+		return
+	}
+	if !s.IsRepository() {
+		a.errorPage(w, r, http.StatusBadRequest, "error.not_found")
+		return
+	}
+	repo, err := scheduler.RepoFor(a.store, s)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	paper := r.FormValue("format") == "paper"
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	out, err := a.borg.KeyExport(ctx, repo, paper)
+	if err != nil {
+		data, derr := a.systemFormData(s)
+		if derr != nil {
+			a.serverError(w, r, derr)
+			return
+		}
+		data.Tested, data.ResultTitle, data.TestOutput = true, a.t(r, "admin.systems.key_export_failed"), err.Error()
+		a.renderSystemForm(w, r, http.StatusOK, data, nil)
+		return
+	}
+	a.audit(r, "key of repository %q (id %d) exported", s.Name, s.ID)
+	name := "borg-key-" + models.ArchivePrefixFor(s.Name)
+	if paper {
+		name += "-paper"
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.txt"`)
+	w.Write(out)
+}
+
 func (a *App) adminDeleteSystem(w http.ResponseWriter, r *http.Request) {
 	s := a.systemFromPath(w, r)
 	if s == nil {
@@ -523,6 +573,7 @@ func (a *App) adminDeleteSystem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.pushAffected(r, s)
+	a.audit(r, "%s %q (id %d) deleted", s.Kind, s.Name, s.ID)
 	a.flash(w, r, "success", "admin.systems.deleted", s.Name)
 	http.Redirect(w, r, "/admin/systems", http.StatusSeeOther)
 }

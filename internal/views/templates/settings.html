@@ -1,0 +1,48 @@
+{{define "content"}}
+<h1>{{t "settings.title"}}</h1>
+<div class="panel medium">
+  <h2>{{t "settings.preferences"}}</h2>
+  <form method="post" action="/settings" class="stacked">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="lang">{{t "nav.language"}}</label>
+    <select id="lang" name="lang">
+      <option value="" {{if not .User.Language}}selected{{end}}>{{t "settings.language_browser"}}</option>
+      {{range .Languages}}<option value="{{.Code}}" lang="{{.Code}}" {{if eq .Code $.User.Language}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    {{if or (eq .User.Role "admin") .User.CanView}}
+    <label for="systems_view">{{t "settings.systems_view"}} <span class="hint">{{t "settings.systems_view_hint"}}</span></label>
+    <select id="systems_view" name="systems_view">
+      <option value="" {{if not .User.SystemsView}}selected{{end}}>{{if eq .User.Role "admin"}}{{t "admin.systems.view_list"}}{{else}}{{t "systems.view_cards"}}{{end}}</option>
+      <option value="diagram" {{if eq .User.SystemsView "diagram"}}selected{{end}}>{{t "admin.systems.view_diagram"}}</option>
+    </select>
+    {{end}}
+    <div class="form-actions"><button type="submit">{{t "common.save"}}</button></div>
+  </form>
+</div>
+{{if .User.IsLocal}}
+<div class="panel medium">
+  <h2>{{t "account.title"}}</h2>
+  <form method="post" action="/settings/password" class="stacked">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="current">{{t "account.current_password"}}</label>
+    <input type="password" id="current" name="current" required autocomplete="current-password">
+    <label for="password">{{t "account.new_password"}} <span class="hint">{{t "user.password_hint"}}</span></label>
+    <input type="password" id="password" name="password" required autocomplete="new-password">
+    <label for="password2">{{t "user.password_repeat"}}</label>
+    <input type="password" id="password2" name="password2" required autocomplete="new-password">
+    <div class="form-actions"><button type="submit">{{t "account.submit"}}</button></div>
+  </form>
+</div>
+<div class="panel medium">
+  <h2>{{t "account.email_title"}}</h2>
+  <form method="post" action="/settings/email" class="stacked">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="email">{{t "user.email"}} <span class="hint">{{t "account.email_hint"}}</span></label>
+    <input type="email" id="email" name="email" value="{{.User.Email}}" autocomplete="email">
+    <div class="form-actions"><button type="submit">{{t "common.save"}}</button></div>
+  </form>
+</div>
+{{else}}
+<p class="muted small">{{t "settings.external_hint" .User.ProviderName}}</p>
+{{end}}
+{{end}}

@@ -75,8 +75,9 @@ docker compose up -d --build
 Then open `http://<host>:2224`. On the first start you create an administrator; you choose the
 username yourself.
 
-At the top right of every page you choose the language. By default Locutus follows the language
-of your browser. The version and build number are shown at the bottom of every page, for example
+By default Locutus follows the language of your browser. On the login page you can choose
+another language at the top right; once logged in, you choose it under **Settings** (see
+[Settings](#settings)). The version and build number are shown at the bottom of every page, for example
 `Locutus v1.2 (Build: abcde) · Sero locutus, cito paenituit.`
 
 ### Updating
@@ -91,6 +92,20 @@ to v1.2 without installing v1.1 first. Locutus updates the database itself on th
 make a [backup of the data directory](#backing-up-locutus-itself) before updating. A new major
 version (such as v2.0) comes with an upgrade script that you run once first; its release notes
 say how.
+
+**Updating to v1.4:**
+
+- Everybody is logged out once by the update: sessions are now stored differently.
+- **Account** is now called **Settings**, and the language is chosen there instead of in the
+  header. A language chosen before the update in the header applies until you choose one in
+  Settings.
+- A session now ends after 30 minutes without activity instead of after 12 hours; change this
+  with `LOCUTUS_SESSION_TIMEOUT`. See [Logging in](#logging-in) for this and for the new limit on
+  failed logins.
+- Changing a password now ends the other sessions of that user, and users of an identity
+  provider that is switched off are logged out at once. Logins (also failed ones) and changes to
+  users, identity providers, systems and keys are written to the log of the container, on lines
+  starting with `login:` and `audit:`.
 
 **Updating to v1.3:**
 
@@ -189,6 +204,7 @@ HTTPS.
 | `LOCUTUS_DEFAULT_LANGUAGE` | `en` | Language for users whose browser asks for neither English nor Dutch: `en` or `nl`. |
 | `LOCUTUS_EXTRA_CA_CERTS` | – | Extra trusted certificates for logging in through OIDC or SAML and for the [mail server](#mailing-the-output-of-jobs). See [Certificate error when logging in through OIDC or SAML](#certificate-error-when-logging-in-through-oidc-or-saml). |
 | `LOCUTUS_SECRET_KEY` | – | Key with which Locutus stores SSH keys and passphrases encrypted (32 bytes, base64). Without it, Locutus creates `secret.key` in the data directory. |
+| `LOCUTUS_SESSION_TIMEOUT` | `30` | Minutes without activity after which a user is logged out. |
 | `LOCUTUS_LISTEN_ADDR` | `:2224` | Port inside the container. For another port on the host, change `ports:` instead. |
 
 For special cases you can also move parts of the data directory: `LOCUTUS_DATA_DIR` (the data
@@ -237,8 +253,30 @@ system which users see it.
 For an assigned client you only see the backups of that client. For an assigned repository you
 see all backups in that repository.
 
+The systems page shows the systems as a list (admin) or as cards (other users), or as a
+**diagram**: clients on the left, repositories on the right, with a line from every client to
+its repository. Click an item to open it. The admin sees every system, grouped by the host it
+runs on; other users only see their assigned systems, with the last backup of every client and
+without hosts or paths. The repository of an assigned client that is not assigned itself only
+shows *Not assigned to you*, also on the page of the client.
+
+### Settings
+
+Under **Settings** (top right) every user chooses the language and whether the systems page opens
+as a list/cards or as a diagram. Local users also change their password and email address there.
+
 Nobody can view SSH keys and passphrases, not even the administrator. The administrator can only
 set or replace them.
+
+### Logging in
+
+- A session ends after 30 minutes without activity (`LOCUTUS_SESSION_TIMEOUT`). As long as you
+  keep using Locutus, you stay logged in.
+- After three failed logins for a username, every next attempt for that username has to wait:
+  1 minute, then 2, 4, 8 and so on, up to 1 hour. A successful login, or a new password set by
+  the administrator, clears this; so does a day without failed logins, or a restart of Locutus.
+  Logging in through OIDC or SAML is not affected.
+- Changing a password logs that user out everywhere else.
 
 ## Adding a repository
 
@@ -275,8 +313,10 @@ Then click **Test connection** in Locutus and, for a new repository, **Initialis
 
 Enter a **passphrase** before initialising the repository and choose an encrypted mode
 (`repokey-blake2` is a good choice). Keep the passphrase outside Locutus as well, together with an
-export of the repository key (`borg key export`). Without these two you cannot get to your
-backups if Locutus is lost.
+export of the repository key: after initialising, click **Download key** under *Export repository
+key* (`borg key export`, as text or in the paper format for printing). The key in the export is
+still protected by the passphrase. Without these two you cannot get to your backups if Locutus is
+lost.
 
 Borg protects you against two kinds of swapped repositories, and Locutus leaves that protection
 on unless you switch it off per repository:
@@ -626,7 +666,7 @@ Save and click **Send test mail**. To stop mailing, empty the host and save.
   address filled in. Change or empty it before clicking the button. Without opening it, the
   output is mailed to your own address.
 - **Restores**: the same field is below the restore options.
-  Local users set their address under **Account**; users of an identity provider get it from
+  Local users set their address under **Settings**; users of an identity provider get it from
   the provider.
 
 The mail is sent when the job has finished. Whether that worked is added to the end of the
@@ -684,7 +724,7 @@ consistent. For certainty, make the backup from the host while Locutus is briefl
 (with `borg extract` or with another Locutus installation) and start with `docker compose up -d`.
 
 Also keep the passphrases of your repositories and an export of the repository keys
-(`borg key export`) in a safe place outside Locutus.
+(**Download key** on the page of the repository) in a safe place outside Locutus.
 
 ## Troubleshooting
 

@@ -4,7 +4,9 @@ import (
 	"crypto/subtle"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -25,10 +27,12 @@ func (a *App) t(r *http.Request, key string, args ...any) string {
 func (a *App) render(w http.ResponseWriter, r *http.Request, status int, name string, p *views.Page) {
 	p.Lang = a.tr.Language(r)
 	p.Languages = a.tr.Languages()
-	if c, err := r.Cookie(i18n.Cookie); err == nil && a.tr.Has(c.Value) {
+	p.User = currentUser(r)
+	if p.User != nil {
+		p.LangChoice = p.User.Language
+	} else if c, err := r.Cookie(i18n.Cookie); err == nil && a.tr.Has(c.Value) {
 		p.LangChoice = c.Value
 	}
-	p.User = currentUser(r)
 	p.CSRF = a.csrfToken(w, r)
 	p.Flash = a.popFlash(w, r)
 	p.Path = r.URL.Path
@@ -157,16 +161,49 @@ func (a *App) popFlash(w http.ResponseWriter, r *http.Request) *views.Flash {
 
 // startSession logs the user in and sends the browser to the start page.
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *models.User) {
+	// A session that the browser still had is ended: every login gets a new token.
+	if old := sessionToken(r); old != "" {
+		a.store.DeleteSession(old)
+	}
 	token := auth.RandomToken(32)
-	if err := a.store.CreateSession(token, u.ID, sessionTTL); err != nil {
+	if err := a.store.CreateSession(token, u.ID, a.cfg.SessionTimeout); err != nil {
 		a.serverError(w, r, err)
 		return
 	}
 	if err := a.store.TouchLogin(u.ID); err != nil {
 		log.Printf("record login: %v", err)
 	}
-	a.setCookie(w, r, sessionCookie, token, int(sessionTTL.Seconds()))
+	// A browser session cookie: Locutus itself ends the session after
+	// SessionTimeout without requests.
+	a.setCookie(w, r, sessionCookie, token, 0)
+	log.Printf("login: user %q (id %d) logged in from %s", u.Username, u.ID, clientAddr(r))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// sessionToken returns the session token sent by the browser, or "".
+func sessionToken(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// clientAddr returns the address of the client for the log. Behind a reverse
+// proxy this is the address of the proxy.
+func clientAddr(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+// audit writes a security event (changes to users, keys and sessions) to the log.
+func (a *App) audit(r *http.Request, format string, args ...any) {
+	who := "-"
+	if u := currentUser(r); u != nil {
+		who = fmt.Sprintf("%q (id %d)", u.Username, u.ID)
+	}
+	log.Printf("audit: %s by %s from %s", fmt.Sprintf(format, args...), who, clientAddr(r))
 }
 
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }

@@ -1,18 +1,32 @@
 {{define "content"}}
+{{$d := .Data}}
 <h1>{{t "systems.title"}}</h1>
-{{if .Data}}
+{{if or $d.Clients $d.Repositories}}
 <p class="muted section-intro">{{t "systems.intro"}}</p>
-<div class="cards">
-  {{range .Data}}
-  {{$s := .System}}
-  <a class="card link-card" href="/systems/{{$s.ID}}">
-    <h3>{{$s.Name}}</h3>
-    <div class="meta">
-      <span class="badge">{{t (print "system.kind." $s.Kind)}}</span>
-      <span class="badge">{{t (print "system.location." $s.Location)}}</span>
-    </div>
-    {{if $s.Description}}<p class="muted">{{$s.Description}}</p>{{end}}
-    {{if $s.IsClient}}
+<nav class="view-switch" aria-label="{{t "admin.systems.view"}}">
+  <a href="/systems?view=list"{{if not $d.Diagram}} aria-current="page"{{end}}>{{t "systems.view_cards"}}</a>
+  <a href="/systems?view=diagram"{{if $d.Diagram}} aria-current="page"{{end}}>{{t "admin.systems.view_diagram"}}</a>
+</nav>
+{{with $d.Diagram}}
+<div class="panel diagram-panel">
+{{template "diagram" .}}
+<p class="muted small diagram-legend">{{t "systems.diagram_legend"}}</p>
+</div>
+{{else}}
+{{$titles := and $d.Clients $d.Repositories}}
+{{with $d.Clients}}
+<section class="system-group">
+  {{if $titles}}<h2 class="group-title">{{t "systems.clients"}}</h2>{{end}}
+  <div class="cards">
+    {{range .}}
+    {{$s := .System}}
+    <a class="card link-card" href="/systems/{{$s.ID}}">
+      <h3>{{$s.Name}}</h3>
+      <div class="meta">
+        <span class="badge">{{t (print "system.kind." $s.Kind)}}</span>
+        <span class="badge">{{t (print "system.location." $s.Location)}}</span>
+      </div>
+      {{if $s.Description}}<p class="muted">{{$s.Description}}</p>{{end}}
       <div class="meta">
         {{t "systems.last_backup"}}:
         {{with .LastBackup}}{{template "status" .Status}} {{date .StartedAt}}{{else}}<span class="muted">{{t "systems.no_log"}}</span>{{end}}
@@ -21,10 +35,30 @@
         {{t "systems.next_backup"}}:
         {{if and .Plan .Plan.Enabled}}{{date .Plan.NextBackupAt}}{{else}}<span class="muted">{{t "systems.not_scheduled"}}</span>{{end}}
       </div>
+    </a>
     {{end}}
-  </a>
-  {{end}}
-</div>
+  </div>
+</section>
+{{end}}
+{{with $d.Repositories}}
+<section class="system-group">
+  {{if $titles}}<h2 class="group-title">{{t "systems.repositories"}}</h2>{{end}}
+  <div class="cards">
+    {{range .}}
+    {{$s := .System}}
+    <a class="card link-card" href="/systems/{{$s.ID}}">
+      <h3>{{$s.Name}}</h3>
+      <div class="meta">
+        <span class="badge">{{t (print "system.kind." $s.Kind)}}</span>
+        <span class="badge">{{t (print "system.location." $s.Location)}}</span>
+      </div>
+      {{if $s.Description}}<p class="muted">{{$s.Description}}</p>{{end}}
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}
 {{else}}
 <div class="panel"><p class="muted">{{t "systems.none"}}</p></div>
 {{end}}

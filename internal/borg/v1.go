@@ -25,6 +25,16 @@ func (v1) InfoArgs(repo string) []string {
 	return []string{"info", "--lock-wait", lockWait, "--", repo}
 }
 
+// KeyExportArgs writes the repository key to standard output (no PATH);
+// with paper in the format that can be typed in again.
+func (v1) KeyExportArgs(repo string, paper bool) []string {
+	args := []string{"key", "export", "--lock-wait", lockWait}
+	if paper {
+		args = append(args, "--paper")
+	}
+	return append(args, "--", repo)
+}
+
 func (v1) ListArchivesArgs(repo, glob string) []string {
 	args := []string{"list", "--json", "--lock-wait", lockWait}
 	if glob != "" {

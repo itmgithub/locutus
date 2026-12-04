@@ -7,7 +7,7 @@
   <div>
     <h1>{{$s.Name}} <span class="badge">{{t (print "system.kind." $s.Kind)}}</span></h1>
     {{if $s.Description}}<p class="muted">{{$s.Description}}</p>{{end}}
-    {{if $s.IsClient}}<p class="muted small">{{t "system.backs_up_to"}} <strong>{{with $d.Repository}}{{.Name}}{{end}}</strong></p>{{end}}
+    {{if $s.IsClient}}<p class="muted small">{{t "system.backs_up_to"}} {{if $d.RepositoryAssigned}}<strong>{{with $d.Repository}}{{.Name}}{{end}}</strong>{{else}}{{t "system.repository_not_assigned"}}{{end}}</p>{{end}}
   </div>
   {{if and $s.IsClient $u.CanBackup}}
   <div class="form-actions flush">

@@ -3,7 +3,7 @@
 package version
 
 // Version is the semantic version.
-var Version = "v1.3"
+var Version = "v1.4"
 
 // Build is the short git commit id, injected at build time with
 // -ldflags "-X itmon.nl/locutus/internal/version.Build=...".

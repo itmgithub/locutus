@@ -116,6 +116,7 @@ type Driver interface {
 	Version() int
 	InitArgs(repo, encryption string) []string
 	InfoArgs(repo string) []string
+	KeyExportArgs(repo string, paper bool) []string
 	ListArchivesArgs(repo, glob string) []string
 	ParseArchives(out []byte) ([]Archive, error)
 	ListItemsArgs(repo, archive string) []string

@@ -151,14 +151,9 @@ repository nas: /repos/nas (append-only, prune key from 192.0.2.10)
 In Locutus, click **Test connection** (both keys are tested), then **Initialise** and choose
 `repokey-blake2`.
 
-Then export the repository key on the backup server and keep it, together with the passphrase,
-outside Locutus (for example printed in a safe, or in your password manager):
-
-```sh
-docker compose exec -u borg locutus-client borg key export /repos/nas /tmp/nas-borg-key.txt
-docker compose exec locutus-client cat /tmp/nas-borg-key.txt
-docker compose exec locutus-client rm /tmp/nas-borg-key.txt
-```
+Then click **Download key** under *Export repository key* on the same page and keep the file,
+together with the passphrase, outside Locutus (for example printed in a safe, or in your password
+manager). Choose *Paper* for a version that is easy to print and type in again.
 
 Without the passphrase and this key you cannot get to your backups if Locutus is lost.
 

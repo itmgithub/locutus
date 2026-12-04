@@ -28,6 +28,7 @@
     {{if .User}}
     <span>{{.User.Name}}{{if .User.Role}} <span class="badge role-{{.User.Role}}">{{t (print "role." .User.Role)}}</span>{{end}}</span>
     {{end}}
+    {{if not .User}}
     <form method="post" action="/language" class="lang-form" data-autosubmit>
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="next" value="{{.Path}}">
@@ -37,8 +38,8 @@
       </select>
       <button type="submit" class="header-button">{{t "common.ok"}}</button>
     </form>
-    {{if .User}}
-    {{if .User.IsLocal}}<a class="header-button" href="/account">{{t "nav.account"}}</a>{{end}}
+    {{else}}
+    <a class="header-button{{if eq .Path "/settings"}} active{{end}}" href="/settings">{{t "nav.settings"}}</a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button type="submit" class="header-button">{{t "nav.logout"}}</button>

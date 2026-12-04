@@ -131,15 +131,11 @@ chmod 600 ~borg/.ssh/authorized_keys
 In Locutus, click **Test connection** on the repository (both keys are tested), then
 **Initialise** and choose `repokey-blake2`.
 
-Then export the repository key on the backup server and keep it, together with the passphrase,
-outside Locutus (for example printed in a safe, or in your password manager):
+Then click **Download key** under *Export repository key* on the same page and keep the file,
+together with the passphrase, outside Locutus (for example printed in a safe, or in your password
+manager). Choose *Paper* for a version that is easy to print and type in again.
 
-```sh
-sudo -u borg borg key export /srv/borg/web1 ~borg/web1-borg-key.txt
-```
-
-Without the passphrase and this key you cannot get to your backups if Locutus is lost. Delete the
-exported file from the backup server once it is stored safely.
+Without the passphrase and this key you cannot get to your backups if Locutus is lost.
 
 ## 4. Set up the client
 

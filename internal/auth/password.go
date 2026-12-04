@@ -11,6 +11,9 @@ import (
 // MinPasswordLength is the minimum length of a local password.
 const MinPasswordLength = 10
 
+// MaxPasswordBytes is the longest password bcrypt accepts.
+const MaxPasswordBytes = 72
+
 // HashPassword returns a bcrypt hash of password.
 func HashPassword(password string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

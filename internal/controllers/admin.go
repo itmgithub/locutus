@@ -37,6 +37,9 @@ func (a *App) adminNewUserSubmit(w http.ResponseWriter, r *http.Request) {
 	if len(r.FormValue("password")) < auth.MinPasswordLength {
 		errs = append(errs, "error.password_short")
 	}
+	if len(r.FormValue("password")) > auth.MaxPasswordBytes {
+		errs = append(errs, "error.password_long")
+	}
 	if form.Username == "" {
 		errs = append(errs, "error.username_required")
 	} else if _, err := a.store.GetLocalUser(form.Username); err == nil {
@@ -58,6 +61,7 @@ func (a *App) adminNewUserSubmit(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "user %q created with role %s", form.Username, form.Role)
 	a.flash(w, r, "success", "admin.users.created", form.Username)
 	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
 }
@@ -84,6 +88,7 @@ func (a *App) adminSetRole(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "role of user %q (id %d) changed from %s to %s", u.Username, u.ID, u.Role, role)
 	a.flash(w, r, "success", "admin.users.role_changed", u.Username)
 	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
 }
@@ -104,6 +109,7 @@ func (a *App) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "user %q (id %d) deleted", u.Username, u.ID)
 	a.flash(w, r, "success", "admin.users.deleted", u.Username)
 	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
 }
@@ -215,6 +221,7 @@ func (a *App) adminProviderSubmit(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "identity provider %q (id %d) saved, enabled: %t", p.Name, p.ID, p.Enabled)
 	a.flash(w, r, "success", "admin.providers.saved", p.Name)
 	if p.Type == models.ProviderSAML {
 		// Show the form again so the admin can copy the SP metadata URL.
@@ -239,6 +246,7 @@ func (a *App) adminDeleteProvider(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.audit(r, "identity provider %q (id %d) deleted", p.Name, p.ID)
 	a.flash(w, r, "success", "admin.providers.deleted", p.Name)
 	http.Redirect(w, r, "/admin/providers", http.StatusSeeOther)
 }
@@ -259,14 +267,26 @@ func (a *App) adminSetPassword(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
 		return
 	}
+	if len(r.FormValue("password")) > auth.MaxPasswordBytes {
+		a.flash(w, r, "error", "error.password_long", auth.MaxPasswordBytes)
+		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+		return
+	}
 	hash, err := auth.HashPassword(r.FormValue("password"))
 	if err == nil {
 		err = a.store.SetUserPassword(u.ID, hash)
+	}
+	if err == nil {
+		// The user has to log in again with the new password; an admin
+		// changing the own password here keeps the current session.
+		err = a.store.DeleteUserSessions(u.ID, sessionToken(r))
 	}
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
+	a.logins.reset(u.Username)
+	a.audit(r, "password of user %q (id %d) set", u.Username, u.ID)
 	a.flash(w, r, "success", "admin.users.password_changed", u.Username)
 	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
 }
