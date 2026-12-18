@@ -12,17 +12,17 @@ import (
 	"syscall"
 	"time"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/config"
-	"itmon.nl/locutus/internal/controllers"
-	"itmon.nl/locutus/internal/db"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/scheduler"
-	"itmon.nl/locutus/internal/secrets"
-	"itmon.nl/locutus/internal/tlsutil"
-	"itmon.nl/locutus/internal/version"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/config"
+	"notmi.nl/locutus/internal/controllers"
+	"notmi.nl/locutus/internal/db"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/scheduler"
+	"notmi.nl/locutus/internal/secrets"
+	"notmi.nl/locutus/internal/tlsutil"
+	"notmi.nl/locutus/internal/version"
+	"notmi.nl/locutus/internal/views"
 )
 
 func main() {

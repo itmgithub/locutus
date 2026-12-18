@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/scheduler"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/scheduler"
+	"notmi.nl/locutus/internal/views"
 )
 
 // borgTimeout bounds interactive borg calls (listing archives and items).

@@ -142,7 +142,7 @@ create image files with `build.sh`. By default it builds both Locutus and the
 
 Copy the right file to the target machine and load it with, for example,
 `docker load -i locutus-arm64.tar`. The images are tagged `latest` and with the version, such as
-`itmon.nl/locutus:v1.2` and `itmon.nl/locutus-client:v1.2`.
+`notmi.nl/locutus:v1.2` and `notmi.nl/locutus-client:v1.2`.
 
 By default the build number is the start of the git commit. You can also set it yourself with
 `./build.sh -b abcde` or `docker compose build --build-arg BUILD=abcde`.

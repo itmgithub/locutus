@@ -10,7 +10,7 @@
 #   -t TARGET  locutus or client; repeat for both (default: both)
 #   -a ARCH    amd64 or arm64; repeat for both (default: both)
 #   -o DIR     directory for the image files (default: the current directory)
-#   -p PREFIX  image name prefix (default: itmon.nl)
+#   -p PREFIX  image name prefix (default: notmi.nl)
 #   -b BUILD   build number (default: the start of the git commit)
 #
 # The base images are pulled again (--pull) and the Alpine packages are
@@ -18,7 +18,7 @@
 # Dockerfile), so a new build has the latest security fixes.
 #
 # Every image is tagged "latest" and with the version from
-# internal/version/version.go, for example itmon.nl/locutus-client:v1.2.
+# internal/version/version.go, for example notmi.nl/locutus-client:v1.2.
 # The files are called <image>-<arch>.tar, for example locutus-client-arm64.tar.
 set -eu
 
@@ -27,7 +27,7 @@ cd "$(dirname "$0")"
 targets=""
 arches=""
 outdir="."
-prefix="itmon.nl"
+prefix="notmi.nl"
 build=""
 
 usage() {

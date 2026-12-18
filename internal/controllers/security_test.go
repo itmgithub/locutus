@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"itmon.nl/locutus/internal/config"
-	"itmon.nl/locutus/internal/db"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/config"
+	"notmi.nl/locutus/internal/db"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/views"
 )
 
 func testHandler(t *testing.T) http.Handler {

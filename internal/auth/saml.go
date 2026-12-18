@@ -18,7 +18,7 @@ import (
 	"github.com/crewjam/saml"
 	"github.com/crewjam/saml/samlsp"
 
-	"itmon.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/models"
 )
 
 // GenerateSAMLKeyPair creates a self-signed certificate and RSA key that

@@ -6,5 +6,5 @@ package version
 var Version = "v1.4"
 
 // Build is the short git commit id, injected at build time with
-// -ldflags "-X itmon.nl/locutus/internal/version.Build=...".
+// -ldflags "-X notmi.nl/locutus/internal/version.Build=...".
 var Build = "dev"

@@ -1,0 +1,15 @@
+(Partly) created with AI, but designed and maintained by knowledge.
+ 
+AI-assisted code notice
+-----------------------
+Parts of this software were drafted with the help of generative AI tools.
+Every such part has been reviewed, adapted and tested by human maintainers,
+who are responsible for its design, correctness, security and licensing.
+AI involvement does not change the terms under which this software is
+distributed.
+ 
+To the extent possible under law, the author has waived all copyright and
+related rights to this document (AI_NOTICE.txt) via CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/. This dedication does not
+apply to the software described in this document, which is licensed
+separately under [see LICENSE.txt].

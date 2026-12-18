@@ -49,7 +49,7 @@ You need [`docker-compose.yml`](docker-compose.yml) from this directory.
   `./build.sh -t client`. Copy the file for the architecture of the machine, such as
   `locutus-client-arm64.tar`, together with `docker-compose.yml`, and load it with
   `docker load -i locutus-client-arm64.tar`. Then remove the `build:` section from
-  `docker-compose.yml`; `image: itmon.nl/locutus-client` stays.
+  `docker-compose.yml`; `image: notmi.nl/locutus-client` stays.
 - **Building it on the machine itself**: clone the Locutus repository and use
   `client/docker-compose.yml` there. `docker compose build` then builds the image from the
   repository.

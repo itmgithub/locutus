@@ -22,8 +22,8 @@ import (
 	"strings"
 	"syscall"
 
-	"itmon.nl/locutus/internal/client"
-	"itmon.nl/locutus/internal/version"
+	"notmi.nl/locutus/internal/client"
+	"notmi.nl/locutus/internal/version"
 )
 
 // maxPushed limits the size of a pushed configuration.

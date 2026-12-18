@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"itmon.nl/locutus/internal/secrets"
+	"notmi.nl/locutus/internal/secrets"
 )
 
 // ErrNotFound is returned when a requested record does not exist.

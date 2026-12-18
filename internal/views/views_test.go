@@ -3,7 +3,7 @@ package views
 import (
 	"testing"
 
-	"itmon.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/i18n"
 )
 
 // TestTemplatesParse catches template syntax errors before the container starts.

@@ -14,8 +14,8 @@
 #     root file system (docker/mkrootfs.sh), also on the build platform.
 #
 # Build and push both architectures:
-#   docker buildx build --platform linux/amd64,linux/arm64 -t itmon.nl/locutus --push .
-#   docker buildx build --platform linux/amd64,linux/arm64 --target client -t itmon.nl/locutus-client --push .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t notmi.nl/locutus --push .
+#   docker buildx build --platform linux/amd64,linux/arm64 --target client -t notmi.nl/locutus-client --push .
 
 ARG GO_VERSION=1.26
 ARG ALPINE_VERSION=3.24
@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     BUILD="${BUILD:-$(echo "${commit}" | cut -c1-5)}" && BUILD="${BUILD:-dev}" && \
     echo "Building Locutus build ${BUILD} for ${TARGETOS}/${TARGETARCH}" && \
     export CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} && \
-    LDFLAGS="-s -w -X itmon.nl/locutus/internal/version.Build=${BUILD}" && \
+    LDFLAGS="-s -w -X notmi.nl/locutus/internal/version.Build=${BUILD}" && \
     go build -trimpath -ldflags="${LDFLAGS}" -o /out/locutus . && \
     go build -trimpath -ldflags="${LDFLAGS}" -o /out/locutus-client ./cmd/locutus-client
 

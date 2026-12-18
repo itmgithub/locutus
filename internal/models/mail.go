@@ -3,7 +3,7 @@ package models
 import (
 	"strconv"
 
-	"itmon.nl/locutus/internal/mail"
+	"notmi.nl/locutus/internal/mail"
 )
 
 // Settings keys of the mail server. The password is stored encrypted.

@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/config"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/scheduler"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/config"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/scheduler"
+	"notmi.nl/locutus/internal/views"
 )
 
 const (

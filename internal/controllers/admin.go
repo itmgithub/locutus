@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"itmon.nl/locutus/internal/auth"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/auth"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/views"
 )
 
 type usersData struct {

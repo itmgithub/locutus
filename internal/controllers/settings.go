@@ -3,11 +3,11 @@ package controllers
 import (
 	"net/http"
 
-	"itmon.nl/locutus/internal/auth"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/mail"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/auth"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/mail"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/views"
 )
 
 // The settings page: every user chooses the language and the default view of

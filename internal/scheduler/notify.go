@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/mail"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/tlsutil"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/mail"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/tlsutil"
+	"notmi.nl/locutus/internal/views"
 )
 
 // timeFormat is how times are written in the mails, as on the web pages.

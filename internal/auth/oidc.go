@@ -9,7 +9,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"itmon.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/models"
 )
 
 // OIDCClient performs the authorization code flow against one provider.

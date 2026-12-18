@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"itmon.nl/locutus/internal/auth"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/auth"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/views"
 )
 
 // t translates a message key for the language of the request.

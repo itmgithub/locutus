@@ -13,11 +13,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/client"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/scheduler"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/client"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/scheduler"
+	"notmi.nl/locutus/internal/views"
 )
 
 type adminSystemsData struct {

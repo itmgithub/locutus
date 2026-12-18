@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/tlsutil"
+	"notmi.nl/locutus/internal/tlsutil"
 )
 
 // Config holds all runtime settings of the application.

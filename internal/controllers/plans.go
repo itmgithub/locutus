@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/schedule"
-	"itmon.nl/locutus/internal/scheduler"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/schedule"
+	"notmi.nl/locutus/internal/scheduler"
+	"notmi.nl/locutus/internal/views"
 )
 
 // scheduleOption is one checkbox of the schedule editor.

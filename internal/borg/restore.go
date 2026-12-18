@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"itmon.nl/locutus/internal/remote"
+	"notmi.nl/locutus/internal/remote"
 )
 
 // A restore runs in three steps:

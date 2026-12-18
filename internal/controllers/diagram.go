@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"itmon.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/models"
 )
 
 // The diagram of the systems pages shows the clients on the left and the

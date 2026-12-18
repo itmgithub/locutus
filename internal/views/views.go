@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
 )
 
 //go:embed templates/*.html

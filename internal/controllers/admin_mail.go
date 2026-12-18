@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"itmon.nl/locutus/internal/mail"
-	"itmon.nl/locutus/internal/tlsutil"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/mail"
+	"notmi.nl/locutus/internal/tlsutil"
+	"notmi.nl/locutus/internal/views"
 )
 
 type mailData struct {

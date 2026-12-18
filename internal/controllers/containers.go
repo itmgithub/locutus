@@ -17,10 +17,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"itmon.nl/locutus/internal/client"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/remote"
-	"itmon.nl/locutus/internal/version"
+	"notmi.nl/locutus/internal/client"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/remote"
+	"notmi.nl/locutus/internal/version"
 )
 
 // pushTimeout limits pushing the configuration to one container.

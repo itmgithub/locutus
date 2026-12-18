@@ -10,7 +10,7 @@ services:
         PACKAGES_DATE: ${PACKAGES_DATE:-}
         # Optional: set the build number explicitly, default is the git commit.
         #BUILD: abcde
-    image: itmon.nl/locutus
+    image: notmi.nl/locutus
     container_name: locutus
     ports:
       - "2224:2224"

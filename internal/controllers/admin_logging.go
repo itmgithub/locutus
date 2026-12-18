@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/views"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/views"
 )
 
 // maxRetentionDays bounds the retention that can be set (about 100 years).

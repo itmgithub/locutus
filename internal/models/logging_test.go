@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"itmon.nl/locutus/internal/db"
+	"notmi.nl/locutus/internal/db"
 )
 
 func TestLogging(t *testing.T) {

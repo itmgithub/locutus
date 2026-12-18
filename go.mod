@@ -1,4 +1,4 @@
-module itmon.nl/locutus
+module notmi.nl/locutus
 
 go 1.26.0
 

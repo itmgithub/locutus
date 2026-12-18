@@ -16,7 +16,7 @@ services:
         PACKAGES_DATE: ${PACKAGES_DATE:-}
         # Optional: set the build number explicitly, default is the git commit.
         #BUILD: abcde
-    image: itmon.nl/locutus-client
+    image: notmi.nl/locutus-client
     container_name: locutus-client
     # A small init process as PID 1, which cleans up finished processes.
     init: true

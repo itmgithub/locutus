@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh/agent"
 
-	"itmon.nl/locutus/internal/remote"
+	"notmi.nl/locutus/internal/remote"
 )
 
 // Options configures the Service.

@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"itmon.nl/locutus/internal/borg"
-	"itmon.nl/locutus/internal/i18n"
-	"itmon.nl/locutus/internal/models"
-	"itmon.nl/locutus/internal/schedule"
+	"notmi.nl/locutus/internal/borg"
+	"notmi.nl/locutus/internal/i18n"
+	"notmi.nl/locutus/internal/models"
+	"notmi.nl/locutus/internal/schedule"
 )
 
 // tick is how often the plans are checked.
