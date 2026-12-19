@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
@@ -27,7 +28,7 @@ func (st *Store) ContainerOf(s *System) (*Container, error) {
 	var pushedAt int64
 	err := st.db.QueryRow(`SELECT manager_key != '', pushed_at, push_ok, push_output FROM client_containers
 		WHERE host = ? AND port = ?`, s.Host, s.Port).Scan(&c.HasManagerKey, &pushedAt, &c.PushOK, &c.PushOutput)
-	if err = notFound(err); err != nil && err != ErrNotFound {
+	if err = notFound(err); err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
 	c.PushedAt = unixTime(pushedAt)
@@ -65,7 +66,7 @@ func (st *Store) SetContainerManagerKey(c *Container, key string) error {
 func (st *Store) ContainerManagerKey(c *Container) (string, error) {
 	var enc string
 	err := st.db.QueryRow(`SELECT manager_key FROM client_containers WHERE host = ? AND port = ?`, c.Host, c.Port).Scan(&enc)
-	if err = notFound(err); err == ErrNotFound {
+	if err = notFound(err); errors.Is(err, ErrNotFound) {
 		return "", nil
 	} else if err != nil {
 		return "", err

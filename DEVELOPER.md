@@ -77,16 +77,25 @@ docker/mkrootfs.sh                builds the Alpine root file system of both ima
 Dockerfile, build.sh, docker-compose.yml, client/docker-compose.yml
 ```
 
-Dependencies between the internal packages only go "downwards":
+Dependencies between the internal packages only go "downwards". The main lines:
 
 ```
-main ─▶ controllers ─▶ scheduler ─▶ borg ─▶ remote
-            │              │         
-            ├─▶ views ─────┼─▶ models ─▶ secrets, mail
-            ├─▶ auth       ├─▶ schedule
-            ├─▶ client     └─▶ i18n
-            └─▶ config ─▶ tlsutil
+main
+ └─▶ controllers
+      ├─▶ scheduler ─▶ borg ─▶ remote
+      │     ├─▶ models ─▶ secrets, mail
+      │     └─▶ schedule, i18n, mail, tlsutil
+      ├─▶ views ─▶ models, i18n
+      ├─▶ auth ─▶ models
+      ├─▶ client
+      └─▶ config ─▶ tlsutil
 ```
+
+`controllers` sits at the top and may also use the lower packages directly (`borg`, `remote`,
+`mail`, `schedule`, `tlsutil`, `version`), for example to test a connection or send a test mail.
+`scheduler` runs in the background and must not depend on `views` or `controllers`; text and
+formatting it shares with the pages (such as `i18n.FormatBytes`) live in `i18n`. `client` and
+`cmd/locutus-client` do not depend on the rest of the web application.
 
 `models` knows nothing about HTTP or borg; `borg` knows nothing about the database (it receives
 plain structs such as `borg.Repo` and `borg.Client`). The glue between the two is in `scheduler`
@@ -145,7 +154,9 @@ Remote clients need `borg`, `tar` and `stat`; repository servers need `borg`. Lo
 9. On SIGINT/SIGTERM: stop the scheduler loop, shut down HTTP (10 s), wait for running jobs (30 s).
 
 All dependencies are created once and passed down explicitly: there are no package-level
-singletons apart from immutable tables (and `pushLocks` in `controllers/containers.go`).
+singletons apart from immutable tables and a few deliberate exceptions: `pushLocks` in
+`controllers/containers.go`, `dummyHash` in `auth/password.go` (computed once at startup) and the
+test hook `timeNow` in `schedule`.
 
 ## An HTTP request, from start to end
 
@@ -161,8 +172,8 @@ securityHeaders → loadSession → requireSetup → CrossOriginProtection → c
 |------------|------|
 | `securityHeaders` | CSP (`default-src 'self'`, so no inline scripts or styles), `X-Frame-Options`, COOP/CORP, `Cache-Control: no-store` (except `/static/`), HSTS when HTTPS |
 | `loadSession` | session cookie → `models.User` in the request context; read it with `currentUser(r)`. Sessions are stored by the SHA-256 of the token and extended on every request (idle timeout `LOCUTUS_SESSION_TIMEOUT`) |
-| `CrossOriginProtection` | Go's `http.CrossOriginProtection`: refuses cross-site POSTs by `Sec-Fetch-Site`/`Origin`; the SAML ACS endpoint is exempt |
 | `requireSetup` | redirects everything to `/setup` until the first user exists (cached in `setupDone`) |
+| `CrossOriginProtection` | Go's `http.CrossOriginProtection`: refuses cross-site POSTs by `Sec-Fetch-Site`/`Origin`; the SAML ACS endpoint is exempt |
 | `checkCSRF` | every POST must carry the `csrf` form field equal to the `locutus_csrf` cookie (double submit cookie); only the SAML ACS endpoint is exempt |
 | `requireLogin` / `requireRole` | per route; wrapped via the small helpers `admin(...)`, `view(...)`, `restore(...)`, `backup(...)` in `Routes()` |
 
@@ -526,8 +537,12 @@ Pages must work without JavaScript as far as possible; JavaScript only improves 
 - **`context.Context`** is the first parameter of everything that runs borg or SSH; respect
   cancellation. Use `context.WithoutCancel` when work must outlive the HTTP request (see
   `archiveTreeFor`, `notify`).
-- **Logging** with the standard `log` package, short lower-case messages with a subject prefix
-  (`"scheduler: list plans: %v"`). No structured logging library.
+- **Logging** with the standard `log` package, short lower-case messages that say what was being
+  done (`"record push to %s: %v"`). No structured logging library. A few prefixes are fixed
+  because operators filter on them: `login:` for every login and failed login (also through
+  OIDC or SAML), `audit:` for changes by users (write those with `App.audit`), and `warning:` for
+  problems at startup that do not stop the program. Background loops prefix their messages with
+  their name (`scheduler:`, `ssh:`) so it is clear no request caused them.
 - **Naming**: short receivers (`a *App`, `s *Service`, `st *Store`), Go-style initialisms
   (`ID`, `SSH`, `URL`), constants for every fixed string that is used in more than one place
   (`models.KindClient`, `models.JobBackup`, `models.RoleBackupper`).
@@ -568,6 +583,26 @@ docker compose up -d --build
 # Build image files for other machines (see README, "Building for another machine")
 ./build.sh
 ```
+
+### Build number
+
+The build number shown at the bottom of every page is by default the start of the git commit.
+Set it yourself with `./build.sh -b abcde` or `docker compose build --build-arg BUILD=abcde`.
+
+### Pushing the images to a registry
+
+The repository builds two images, each pushed to its own repository in the registry: Locutus
+itself, and the Locutus client container (the `client` target of the same Dockerfile). Both get
+the version from [internal/version/version.go](internal/version/version.go):
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 --pull --build-arg PACKAGES_DATE=$(date +%F) \
+    -t registry.example.com/locutus:v1.2 --push .
+docker buildx build --platform linux/amd64,linux/arm64 --pull --build-arg PACKAGES_DATE=$(date +%F) --target client \
+    -t registry.example.com/locutus-client:v1.2 --push .
+```
+
+Then use `image: registry.example.com/locutus:v1.2` in `docker-compose.yml` instead of `build:`.
 
 Notes on the tests:
 

@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -359,7 +360,7 @@ func (st *Store) SetSystemUsers(systemID int64, userIDs []int64) error {
 func (st *Store) UserHasSystem(userID, systemID int64) (bool, error) {
 	var x int
 	err := st.db.QueryRow(`SELECT 1 FROM system_users WHERE user_id = ? AND system_id = ?`, userID, systemID).Scan(&x)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	return err == nil, err

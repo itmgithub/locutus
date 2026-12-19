@@ -1,5 +1,6 @@
-# Gecompileerde binaries
+# Gecompileerde binaries en image-bestanden van build.sh
 /locutus
+/*.tar
 *.exe
 *.exe~
 *.dll
@@ -18,6 +19,7 @@ go.work.sum
 data/
 restore/
 certs/
+client/config/
 
 # Vendor directory (gebruik go modules)
 vendor/

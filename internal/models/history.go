@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
@@ -169,7 +170,7 @@ func (st *Store) ListJobs(systemIDs []int64, limit int) ([]*Job, error) {
 func (st *Store) LastJob(systemID int64, kind string) (*Job, error) {
 	j, err := scanJob(st.db.QueryRow(`SELECT `+jobColumns+` FROM jobs j JOIN systems s ON s.id = j.system_id
 		WHERE j.system_id = ? AND j.kind = ? ORDER BY j.started_at DESC, j.id DESC LIMIT 1`, systemID, kind), false)
-	if err == ErrNotFound {
+	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
 	return j, err

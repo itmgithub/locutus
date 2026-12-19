@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -156,7 +157,7 @@ func (st *Store) ApplyLogRetention(now time.Time) (int64, error) {
 func (st *Store) Setting(key string) (string, error) {
 	var v string
 	err := st.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	return v, err

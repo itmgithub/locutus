@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -59,8 +60,8 @@ type User struct {
 const ViewDiagram = "diagram"
 
 // SetUserSettings stores the language and default systems view of a user.
-func (s *Store) SetUserSettings(id int64, language, systemsView string) error {
-	_, err := s.db.Exec(`UPDATE users SET language = ?, systems_view = ? WHERE id = ?`, language, systemsView, id)
+func (st *Store) SetUserSettings(id int64, language, systemsView string) error {
+	_, err := st.db.Exec(`UPDATE users SET language = ?, systems_view = ? WHERE id = ?`, language, systemsView, id)
 	return err
 }
 
@@ -104,22 +105,22 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 }
 
 // CountUsers returns the total number of users.
-func (s *Store) CountUsers() (int, error) {
+func (st *Store) CountUsers() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)
+	err := st.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)
 	return n, err
 }
 
 // CountAdmins returns the number of users with the admin role.
-func (s *Store) CountAdmins() (int, error) {
+func (st *Store) CountAdmins() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role = ?`, RoleAdmin).Scan(&n)
+	err := st.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role = ?`, RoleAdmin).Scan(&n)
 	return n, err
 }
 
 // ListUsers returns all users ordered by username.
-func (s *Store) ListUsers() ([]*User, error) {
-	rows, err := s.db.Query(`SELECT ` + userColumns + userFrom + ` ORDER BY u.username COLLATE NOCASE, p.name`)
+func (st *Store) ListUsers() ([]*User, error) {
+	rows, err := st.db.Query(`SELECT ` + userColumns + userFrom + ` ORDER BY u.username COLLATE NOCASE, p.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -136,34 +137,34 @@ func (s *Store) ListUsers() ([]*User, error) {
 }
 
 // GetUser returns the user with the given id.
-func (s *Store) GetUser(id int64) (*User, error) {
-	return scanUser(s.db.QueryRow(`SELECT `+userColumns+userFrom+` WHERE u.id = ?`, id))
+func (st *Store) GetUser(id int64) (*User, error) {
+	return scanUser(st.db.QueryRow(`SELECT `+userColumns+userFrom+` WHERE u.id = ?`, id))
 }
 
 // GetLocalUser returns the local user with the given username.
-func (s *Store) GetLocalUser(username string) (*User, error) {
-	return scanUser(s.db.QueryRow(`SELECT `+userColumns+userFrom+` WHERE u.provider_id IS NULL AND u.username = ?`, username))
+func (st *Store) GetLocalUser(username string) (*User, error) {
+	return scanUser(st.db.QueryRow(`SELECT `+userColumns+userFrom+` WHERE u.provider_id IS NULL AND u.username = ?`, username))
 }
 
 // CreateLocalUser creates a user that logs in with a password.
-func (s *Store) CreateLocalUser(username, displayName, email, passwordHash, role string) (*User, error) {
-	res, err := s.db.Exec(`INSERT INTO users (username, display_name, email, password_hash, role, created_at)
+func (st *Store) CreateLocalUser(username, displayName, email, passwordHash, role string) (*User, error) {
+	res, err := st.db.Exec(`INSERT INTO users (username, display_name, email, password_hash, role, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, username, displayName, email, passwordHash, role, now())
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return s.GetUser(id)
+	return st.GetUser(id)
 }
 
 // UpsertExternalUser finds or creates the user for an external identity and
 // refreshes its profile data. New external users get no role.
-func (s *Store) UpsertExternalUser(providerID int64, subject, username, displayName, email string) (*User, error) {
+func (st *Store) UpsertExternalUser(providerID int64, subject, username, displayName, email string) (*User, error) {
 	var id int64
-	err := s.db.QueryRow(`SELECT id FROM users WHERE provider_id = ? AND subject = ?`, providerID, subject).Scan(&id)
+	err := st.db.QueryRow(`SELECT id FROM users WHERE provider_id = ? AND subject = ?`, providerID, subject).Scan(&id)
 	switch {
-	case err == sql.ErrNoRows:
-		res, err := s.db.Exec(`INSERT INTO users (username, display_name, email, provider_id, subject, role, created_at)
+	case errors.Is(err, sql.ErrNoRows):
+		res, err := st.db.Exec(`INSERT INTO users (username, display_name, email, provider_id, subject, role, created_at)
 			VALUES (?, ?, ?, ?, ?, '', ?)`, username, displayName, email, providerID, subject, now())
 		if err != nil {
 			return nil, err
@@ -172,40 +173,40 @@ func (s *Store) UpsertExternalUser(providerID int64, subject, username, displayN
 	case err != nil:
 		return nil, err
 	default:
-		if _, err := s.db.Exec(`UPDATE users SET username = ?, display_name = ?, email = ? WHERE id = ?`,
+		if _, err := st.db.Exec(`UPDATE users SET username = ?, display_name = ?, email = ? WHERE id = ?`,
 			username, displayName, email, id); err != nil {
 			return nil, err
 		}
 	}
-	return s.GetUser(id)
+	return st.GetUser(id)
 }
 
 // SetUserRole changes the role of a user.
-func (s *Store) SetUserRole(id int64, role string) error {
-	_, err := s.db.Exec(`UPDATE users SET role = ? WHERE id = ?`, role, id)
+func (st *Store) SetUserRole(id int64, role string) error {
+	_, err := st.db.Exec(`UPDATE users SET role = ? WHERE id = ?`, role, id)
 	return err
 }
 
 // SetUserEmail changes the email address of a user.
-func (s *Store) SetUserEmail(id int64, email string) error {
-	_, err := s.db.Exec(`UPDATE users SET email = ? WHERE id = ?`, email, id)
+func (st *Store) SetUserEmail(id int64, email string) error {
+	_, err := st.db.Exec(`UPDATE users SET email = ? WHERE id = ?`, email, id)
 	return err
 }
 
 // SetUserPassword changes the password hash of a local user.
-func (s *Store) SetUserPassword(id int64, passwordHash string) error {
-	_, err := s.db.Exec(`UPDATE users SET password_hash = ? WHERE id = ? AND provider_id IS NULL`, passwordHash, id)
+func (st *Store) SetUserPassword(id int64, passwordHash string) error {
+	_, err := st.db.Exec(`UPDATE users SET password_hash = ? WHERE id = ? AND provider_id IS NULL`, passwordHash, id)
 	return err
 }
 
 // TouchLogin records the time of a successful login.
-func (s *Store) TouchLogin(id int64) error {
-	_, err := s.db.Exec(`UPDATE users SET last_login_at = ? WHERE id = ?`, now(), id)
+func (st *Store) TouchLogin(id int64) error {
+	_, err := st.db.Exec(`UPDATE users SET last_login_at = ? WHERE id = ?`, now(), id)
 	return err
 }
 
 // DeleteUser removes a user and its sessions.
-func (s *Store) DeleteUser(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM users WHERE id = ?`, id)
+func (st *Store) DeleteUser(id int64) error {
+	_, err := st.db.Exec(`DELETE FROM users WHERE id = ?`, id)
 	return err
 }

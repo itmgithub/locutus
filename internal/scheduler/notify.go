@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"notmi.nl/locutus/internal/i18n"
 	"notmi.nl/locutus/internal/mail"
 	"notmi.nl/locutus/internal/models"
 	"notmi.nl/locutus/internal/tlsutil"
-	"notmi.nl/locutus/internal/views"
 )
 
 // timeFormat is how times are written in the mails, as on the web pages.
@@ -89,7 +89,7 @@ func (s *Scheduler) jobMail(job *models.Job, to []string, lang string) mail.Mess
 		}
 		row(t("restore.options"), mode+" · "+overwrite)
 		if !job.DryRun {
-			row(t("restore.size"), views.FormatBytes(job.Bytes))
+			row(t("restore.size"), i18n.FormatBytes(job.Bytes))
 		}
 	}
 	heading := t("job.output")

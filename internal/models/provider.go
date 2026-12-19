@@ -42,7 +42,7 @@ type IdentityProvider struct {
 
 // configJSON returns the encrypted provider configuration; it holds the
 // OIDC client secret or the SAML service provider key.
-func (s *Store) configJSON(p *IdentityProvider) (string, error) {
+func (st *Store) configJSON(p *IdentityProvider) (string, error) {
 	var v any = p.OIDC
 	if p.Type == ProviderSAML {
 		v = p.SAML
@@ -51,16 +51,16 @@ func (s *Store) configJSON(p *IdentityProvider) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.box.Encrypt(string(b))
+	return st.box.Encrypt(string(b))
 }
 
-func (s *Store) scanProvider(row interface{ Scan(...any) error }) (*IdentityProvider, error) {
+func (st *Store) scanProvider(row interface{ Scan(...any) error }) (*IdentityProvider, error) {
 	var p IdentityProvider
 	var cfg string
 	if err := row.Scan(&p.ID, &p.Type, &p.Name, &p.Enabled, &cfg); err != nil {
 		return nil, notFound(err)
 	}
-	plain, err := s.box.Decrypt(cfg)
+	plain, err := st.box.Decrypt(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -77,19 +77,19 @@ func (s *Store) scanProvider(row interface{ Scan(...any) error }) (*IdentityProv
 }
 
 // ListProviders returns all identity providers; with onlyEnabled only the active ones.
-func (s *Store) ListProviders(onlyEnabled bool) ([]*IdentityProvider, error) {
+func (st *Store) ListProviders(onlyEnabled bool) ([]*IdentityProvider, error) {
 	q := `SELECT id, type, name, enabled, config FROM identity_providers`
 	if onlyEnabled {
 		q += ` WHERE enabled = 1`
 	}
-	rows, err := s.db.Query(q + ` ORDER BY name COLLATE NOCASE`)
+	rows, err := st.db.Query(q + ` ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var list []*IdentityProvider
 	for rows.Next() {
-		p, err := s.scanProvider(rows)
+		p, err := st.scanProvider(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -99,18 +99,18 @@ func (s *Store) ListProviders(onlyEnabled bool) ([]*IdentityProvider, error) {
 }
 
 // GetProvider returns one identity provider.
-func (s *Store) GetProvider(id int64) (*IdentityProvider, error) {
-	return s.scanProvider(s.db.QueryRow(`SELECT id, type, name, enabled, config FROM identity_providers WHERE id = ?`, id))
+func (st *Store) GetProvider(id int64) (*IdentityProvider, error) {
+	return st.scanProvider(st.db.QueryRow(`SELECT id, type, name, enabled, config FROM identity_providers WHERE id = ?`, id))
 }
 
 // SaveProvider inserts (ID == 0) or updates an identity provider.
-func (s *Store) SaveProvider(p *IdentityProvider) error {
-	cfg, err := s.configJSON(p)
+func (st *Store) SaveProvider(p *IdentityProvider) error {
+	cfg, err := st.configJSON(p)
 	if err != nil {
 		return err
 	}
 	if p.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO identity_providers (type, name, enabled, config, created_at) VALUES (?, ?, ?, ?, ?)`,
+		res, err := st.db.Exec(`INSERT INTO identity_providers (type, name, enabled, config, created_at) VALUES (?, ?, ?, ?, ?)`,
 			p.Type, p.Name, p.Enabled, cfg, now())
 		if err != nil {
 			return err
@@ -118,12 +118,12 @@ func (s *Store) SaveProvider(p *IdentityProvider) error {
 		p.ID, err = res.LastInsertId()
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE identity_providers SET name = ?, enabled = ?, config = ? WHERE id = ?`, p.Name, p.Enabled, cfg, p.ID)
+	_, err = st.db.Exec(`UPDATE identity_providers SET name = ?, enabled = ?, config = ? WHERE id = ?`, p.Name, p.Enabled, cfg, p.ID)
 	return err
 }
 
 // DeleteProvider removes an identity provider together with its users.
-func (s *Store) DeleteProvider(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM identity_providers WHERE id = ?`, id)
+func (st *Store) DeleteProvider(id int64) error {
+	_, err := st.db.Exec(`DELETE FROM identity_providers WHERE id = ?`, id)
 	return err
 }

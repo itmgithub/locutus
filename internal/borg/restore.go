@@ -416,7 +416,7 @@ func (p *restorePlan) filter(r io.Reader, w io.Writer) error {
 	tw := tar.NewWriter(w)
 	for {
 		hdr, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

@@ -200,7 +200,7 @@ type State struct {
 func ParsePushed(data []byte) (*Pushed, error) {
 	var p Pushed
 	if err := json.Unmarshal(data, &p); err != nil {
-		return nil, fmt.Errorf("the configuration from Locutus is not valid JSON: %v", err)
+		return nil, fmt.Errorf("the configuration from Locutus is not valid JSON: %w", err)
 	}
 	return &p, nil
 }
@@ -313,7 +313,7 @@ func publicKey(name, v string) (string, error) {
 	}
 	key, comment, options, rest, err := ssh.ParseAuthorizedKey([]byte(v))
 	if err != nil {
-		return "", fmt.Errorf("%s: not a valid public key: %v", name, err)
+		return "", fmt.Errorf("%s: not a valid public key: %w", name, err)
 	}
 	if len(options) > 0 || len(rest) > 0 {
 		return "", fmt.Errorf("%s: give only the public key, without options such as command= or restrict", name)
@@ -362,7 +362,7 @@ func knownHosts(v string) (string, error) {
 			continue
 		}
 		if _, _, _, _, _, err := ssh.ParseKnownHosts([]byte(l)); err != nil {
-			return "", fmt.Errorf("the host key of a repository server, %q, is not a valid known_hosts line: %v", l, err)
+			return "", fmt.Errorf("the host key of a repository server, %q, is not a valid known_hosts line: %w", l, err)
 		}
 		lines = append(lines, l)
 	}

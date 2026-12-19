@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
@@ -86,7 +87,7 @@ func scanPlan(row interface{ Scan(...any) error }) (*BackupPlan, error) {
 // GetPlan returns the plan of a client, or the default plan if none is stored.
 func (st *Store) GetPlan(systemID int64) (*BackupPlan, error) {
 	p, err := scanPlan(st.db.QueryRow(`SELECT `+planColumns+` FROM backup_plans WHERE system_id = ?`, systemID))
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultPlan(systemID), nil
 	}
 	return p, err

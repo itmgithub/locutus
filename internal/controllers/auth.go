@@ -321,6 +321,6 @@ func (a *App) externalLogin(w http.ResponseWriter, r *http.Request, p *models.Id
 }
 
 func (a *App) externalLoginError(w http.ResponseWriter, r *http.Request, p *models.IdentityProvider, err error) {
-	log.Printf("login via %s %q failed: %v", p.Type, p.Name, err)
+	log.Printf("login: failed login via %s %q from %s: %v", p.Type, p.Name, clientAddr(r), err)
 	a.loginPage(w, r, http.StatusUnauthorized, "", []string{a.t(r, "error.external_login", p.Name)})
 }

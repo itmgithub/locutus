@@ -97,7 +97,7 @@ func (a *App) pushContainer(ctx context.Context, c *models.Container, lang strin
 	recorded := out
 	if err != nil {
 		if strings.Contains(err.Error(), "key mismatch") {
-			err = fmt.Errorf("%v\n%s", err, a.tr.T(lang, "container.host_key_mismatch"))
+			err = fmt.Errorf("%w\n%s", err, a.tr.T(lang, "container.host_key_mismatch"))
 		}
 		recorded = strings.TrimSpace(out + "\n" + err.Error())
 	}
@@ -205,9 +205,11 @@ func (a *App) pushAffected(r *http.Request, systems ...*models.System) {
 		}
 	}
 	lang := a.tr.Language(r)
+	// The pushes outlive the request; pushContainer sets its own timeout.
+	ctx := context.WithoutCancel(r.Context())
 	for _, c := range targets {
 		go func() {
-			if _, err := a.pushContainer(context.Background(), c, lang); err != nil && !errors.Is(err, errNoManagerKey) {
+			if _, err := a.pushContainer(ctx, c, lang); err != nil && !errors.Is(err, errNoManagerKey) {
 				log.Printf("push the configuration to %s: %v", c.SSHAddress(), err)
 			}
 		}()

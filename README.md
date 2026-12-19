@@ -144,24 +144,6 @@ Copy the right file to the target machine and load it with, for example,
 `docker load -i locutus-arm64.tar`. The images are tagged `latest` and with the version, such as
 `notmi.nl/locutus:v1.2` and `notmi.nl/locutus-client:v1.2`.
 
-By default the build number is the start of the git commit. You can also set it yourself with
-`./build.sh -b abcde` or `docker compose build --build-arg BUILD=abcde`.
-
-### Pushing the images to a registry
-
-The repository builds two images, each pushed to its own repository in your registry: Locutus
-itself, and the [Locutus client container](#the-locutus-client-container) (the `client` target
-of the same Dockerfile). Both have the same version, set in `internal/version/version.go`:
-
-```sh
-docker buildx build --platform linux/amd64,linux/arm64 --pull --build-arg PACKAGES_DATE=$(date +%F) \
-    -t registry.example.com/locutus:v1.2 --push .
-docker buildx build --platform linux/amd64,linux/arm64 --pull --build-arg PACKAGES_DATE=$(date +%F) --target client \
-    -t registry.example.com/locutus-client:v1.2 --push .
-```
-
-Then use `image: registry.example.com/locutus:v1.2` in `docker-compose.yml` instead of `build:`.
-
 ## Settings
 
 All settings are in `docker-compose.yml`.

@@ -78,20 +78,6 @@ func New(tr *i18n.Translator, version, build string) (*Renderer, error) {
 	return r, nil
 }
 
-// FormatBytes formats a size with binary units.
-func FormatBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
-}
-
 func (r *Renderer) funcs(lang string) template.FuncMap {
 	return template.FuncMap{
 		"t": func(key string, args ...any) string { return r.tr.T(lang, key, args...) },
@@ -116,7 +102,7 @@ func (r *Renderer) funcs(lang string) template.FuncMap {
 			}
 			return false
 		},
-		"bytes":     FormatBytes,
+		"bytes":     i18n.FormatBytes,
 		"join":      strings.Join,
 		"hasPrefix": strings.HasPrefix,
 		"add":       func(a, b int) int { return a + b },
