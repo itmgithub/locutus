@@ -73,6 +73,7 @@ internal/
   tlsutil/     extra CA certificates for outgoing TLS
   version/     Version (edited by hand) and Build (set with -ldflags)
 contrib/locutus-borg-wrapper.sh   optional forced command for the Locutus key on clients
+remove-from-publicgit.sh          removes internal files before publishing (see Publish a public repository)
 docker/mkrootfs.sh                builds the Alpine root file system of both images
 Dockerfile, build.sh, docker-compose.yml, client/docker-compose.yml
 ```
@@ -659,3 +660,25 @@ of `docker-compose.yml`.
 3. Check that migrations are append-only and that the wrapper and the client container are in
    line with Locutus.
 4. Commit as "Release vX.Y …" and build the images (`build.sh` or `docker buildx`).
+
+### Publish a public repository
+
+[remove-from-publicgit.sh](remove-from-publicgit.sh) removes what does not belong in a public
+repository: internal notes (`PLAN.md`, `CLAUDE.md`, `AGENTS.md`, `.claude/`), the script itself,
+and files that may hold secrets (`.env`, runtime data such as `data/` and `*.db`, TLS and SSH
+private keys). It only touches files tracked by git and never commits or pushes.
+
+1. Run `./remove-from-publicgit.sh` without options. It only lists what it would remove and warns
+   about secrets in git and about files that are mentioned elsewhere. A secret that was ever
+   committed must be revoked and replaced, not just removed.
+2. Never run `--apply` in the development repository. Make a fresh clone instead, run
+   `./remove-from-publicgit.sh --apply` there, then build and test (`go test ./...`, `build.sh`).
+3. The removed files are still in the git history, so never push this history to a public
+   repository. Publish an orphan branch with only the current state instead:
+   ```sh
+   git checkout --orphan public
+   git commit -m "Release vX.Y"
+   git push <public-remote> public:main
+   ```
+4. When you add a new kind of internal or sensitive file, add its pattern to the lists at the top
+   of the script in the same change, and run it without options to check the result.
