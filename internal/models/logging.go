@@ -13,7 +13,7 @@ import (
 const (
 	LogBackup  = "backup"  // backup jobs
 	LogRestore = "restore" // restore jobs and downloads
-	LogOther   = "other"   // prune and delete jobs
+	LogOther   = "other"   // prune, delete and diff jobs
 )
 
 // LogCategories lists the categories in display order.
@@ -37,7 +37,7 @@ func jobKinds(category string) string {
 	case LogRestore:
 		return `kind = 'restore'`
 	default:
-		return `kind IN ('prune', 'delete')`
+		return `kind IN ('prune', 'delete', 'diff')`
 	}
 }
 

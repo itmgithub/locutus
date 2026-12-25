@@ -67,13 +67,14 @@ click **Add local user**:
 
 | Account | Role | For |
 |---------|------|-----|
-| for example `jan` | **Backupper** | Setting up schedules, starting backups, restoring files. |
+| for example `jan` | **Backup and restore** | Setting up schedules, starting backups, restoring files. |
+| optional | **Backupper** | Someone who may only set up and start backups. |
 | optional | **Restorer** | Someone who may only restore. |
 | optional | **Viewer** | Someone who may only look. |
 
 Give each person their own account with a strong password; never share accounts. Only give the
-Backupper and Restorer roles to people you trust to write files on the client, because with sudo
-a restore can overwrite any file, including those in `/etc`.
+roles Backup and restore and Restorer to people you trust to write files on the client, because
+with sudo a restore can overwrite any file, including those in `/etc`.
 
 You assign the systems to these users in [step 6](#6-assign-the-systems).
 
@@ -296,12 +297,12 @@ have, outside the Locutus host:
 ## 6. Assign the systems
 
 As the administrator, go to **Systems**, open the client `web1` and, under **Assigned users**,
-assign the backupper from step 2. Do the same for any restorers and viewers. Log out as the
+assign the user with the role Backup and restore from step 2. Do the same for any restorers and viewers. Log out as the
 administrator.
 
 ## 7. Schedule the backups
 
-Log in as the backupper, open **My systems** and choose `web1`.
+Log in as the user with the role Backup and restore, open **My systems** and choose `web1`.
 
 1. **Backup schedule**: enter the paths, for example
 

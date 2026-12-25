@@ -8,7 +8,8 @@ backups from the browser:
 - back up servers and directories on the Docker host, on a schedule or right away;
 - have old backups cleaned up automatically according to retention rules;
 - browse backups and restore files: as a download, directly onto a server, or into a directory
-  on the Docker host;
+  on the Docker host, by hand or on a schedule;
+- see what changed between two backups, and have that mailed to you regularly;
 - decide per user which systems they see and what they may do.
 
 Locutus runs as a single Docker container on amd64 and arm64 and works with borg 1.x. The
@@ -88,10 +89,23 @@ a day instead of reusing those of an earlier build. With a new version, also
 check whether the [wrapper on the clients](#5-optional-install-the-locutus-wrapper) needs to be updated.
 
 Within a major version you can update directly from any earlier version, for example from v1.0
-to v1.2 without installing v1.1 first. Locutus updates the database itself on the first start;
-make a [backup of the data directory](#backing-up-locutus-itself) before updating. A new major
+to v1.2 without installing v1.1 first. Locutus updates the database itself on the first start,
+and first makes a copy of it, so that you can [go back](#going-back-to-the-previous-version). A new major
 version (such as v2.0) comes with an upgrade script that you run once first; its release notes
 say how.
+
+**Updating to v1.5:**
+
+- From now on Locutus makes a copy of the database before it changes it. See
+  [Going back to the previous version](#going-back-to-the-previous-version).
+- There is a new role, **Backup and restore**, which can do what a backupper could do until now.
+  The role **Backupper** no longer includes downloading and restoring files. Existing backuppers
+  automatically get the role *Backup and restore*, so nobody loses access; change the role under
+  **Users** for those who only need to make backups.
+- New are the [scheduled restore](#restoring-on-a-schedule) and
+  [comparing backups](#comparing-backups), by hand or on a schedule, and a
+  [summary mail](#summary-mail) of the backups. They are off until you set them up. Nothing changes
+  on the clients or in the wrapper.
 
 **Updating to v1.4:**
 
@@ -126,6 +140,30 @@ say how.
   client* and set `LOCUTUS_MANAGER_KEY`, as described in its
   [QuickStart](client/QuickStart.md). If you change the port of an existing container, also
   change it for its systems in Locutus.
+
+### Going back to the previous version
+
+When a new version changes the database, Locutus first puts a copy in the data directory, with the
+version you came from in its name, for example `locutus-backup-v1.4.db`. If the copy cannot be
+made, for example because the disk is full, Locutus does not start and leaves the database as it
+was. Only the copy of the last update is kept. If a new version does not change the database, no
+copy is made and the existing one stays; you can then go back without the steps for the database.
+
+To go back, for example from v1.5 to v1.4:
+
+1. Stop Locutus: `docker compose down`.
+2. In the data directory, put the copy back. Also remove the `-wal` and `-shm` files, because they
+   belong to the newer database:
+   ```sh
+   mkdir newer && mv locutus.db locutus.db-wal locutus.db-shm newer/   # the last two may not exist
+   cp locutus-backup-v1.4.db locutus.db
+   ```
+3. Start the version from the name of the copy: use the image with that tag, or check out that
+   version of the source code and run `docker compose up -d --build`.
+
+Everything you changed in Locutus after the update, such as users, schedules and logging, is then
+gone. The backups in your repositories are not affected. The copy only holds the database; it does
+not replace a [backup of the data directory](#backing-up-locutus-itself).
 
 ### Building for another machine
 
@@ -229,8 +267,9 @@ system which users see it.
 |------|-----|
 | **Admin** | Manage systems, users, roles, identity providers and the [mail server](#mailing-the-output-of-jobs), and [clean up logging](#cleaning-up-logging). Does *not* see backups or files. |
 | **Viewer** | Browse the backups of assigned systems, including the files in them, and see what has happened. |
-| **Restorer** | Everything a viewer can, plus [download or restore](#restoring-files) files. |
-| **Backupper** | Everything a restorer can, plus set up the schedules of assigned clients, start a backup or prune right away, and delete backups. |
+| **Restorer** | Everything a viewer can, plus [compare backups](#comparing-backups) and [download or restore](#restoring-files) files. |
+| **Backupper** | Everything a viewer can, plus compare backups, set up the backup, prune and diff schedules of assigned clients, start a backup or prune right away, and delete backups. Cannot download or restore files. |
+| **Backup and restore** | Everything a restorer and a backupper can, plus set up [scheduled restores](#restoring-on-a-schedule). |
 
 For an assigned client you only see the backups of that client. For an assigned repository you
 see all backups in that repository.
@@ -529,7 +568,7 @@ the client container as of Locutus.
 
 ## Making backups
 
-This is done by a backupper. Open **My systems** and choose the client.
+This is done by a backupper, or a user with the role backup and restore. Open **My systems** and choose the client.
 
 ### The backup schedule
 
@@ -568,10 +607,43 @@ Cleanup works per client: only the backups of that client are considered.
 Click **Delete** next to the backup. After confirmation, the backup is removed from the
 repository and the space is freed. This cannot be undone.
 
+### Comparing backups
+
+A diff shows which files were added, removed and changed between two backups of a client, with a
+summary at the end:
+
+```
+changed    /etc/hosts  (+312 B, -287 B)
+added      /etc/nginx/sites-enabled/shop  (1.4 KiB)
+metadata   /etc/ssl/private  (mode drwxr-xr-x -> drwx------)
+
+Summary
+-------
+Older backup:   web1.2026-01-01T04:33:00
+Newer backup:   web1.2026-01-02T04:33:00
+Added:          1 file(s), 0 directories, 1.4 KiB
+Removed:        0 file(s), 0 directories, 0 B
+Changed:        1 file(s), +312 B, -287 B
+Metadata only:  1 (mode or owner)
+Total:          3 difference(s)
+```
+
+- **By hand**: click **Compare backups** above the list of backups and choose any two backups. The
+  last two are filled in. This can also be done by a restorer.
+- **On a schedule**: click **Diff schedule**, choose when and fill in **Mail the output to**. A
+  scheduled diff always compares the last two backups. With fewer than two backups it ends with a
+  warning.
+
+The sizes of changed files are those of the pieces that borg stored anew, so a small change in a
+large file can show a larger number. Files of which only the date changed are not listed. A very
+long list is cut off; the summary always counts everything.
+
 ### Good to know
 
-- One task runs at a time per system: a backup, prune, deletion or restore.
-- If Locutus was off when a backup or prune should have run, it is caught up once after starting.
+- One task runs at a time per system: a backup, prune, deletion, restore or diff. A scheduled
+  prune, diff or restore waits until a running task has finished, so a diff or restore planned at
+  the same time as a backup uses that new backup.
+- If Locutus was off when a scheduled task should have run, it is caught up once after starting.
 - The backups of a client are named `<name>.<date>T<time>`. The first part comes from the name of
   the client when it was created, and does not change if you rename the client later.
 - Under **Logging** on the page of the client you see which tasks have run, with the output of
@@ -579,7 +651,7 @@ repository and the space is freed. This cannot be undone.
 
 ## Restoring files
 
-This is done by a restorer or backupper. Open a backup of a system with **View / restore** and
+This is done by a user with the role restorer or backup and restore. Open a backup of a system with **View / restore** and
 tick the files and directories you want back. A ticked directory includes everything in it.
 
 ### Downloading
@@ -612,6 +684,28 @@ On a remote client the files are written as the SSH user, or as root with sudo. 
 `tar` and `stat`, which are almost always installed. The client does not need to reach the backup
 server.
 
+### Restoring on a schedule
+
+A user with the role backup and restore can have files restored automatically to a fixed place,
+for example to keep a test server up to date or to check regularly that restoring works. Click
+**Restore schedule** on the page of the client and fill in:
+
+- **Files and directories**: one absolute path per line, as in the backup. A directory includes
+  everything in it. Wildcards are not possible.
+- **To client** and **Destination**: as for a restore by hand. You can only choose clients that
+  are assigned to you.
+- **Overwrite existing files** (on by default): when on, every run replaces the files at the
+  destination by those from the last backup. When off, only missing files are restored.
+- **When** it runs, and optionally where the output is mailed.
+
+The files always come from the last backup of the client. Files that are no longer in the backup
+are not deleted from the destination. If one of the paths is not in the backup, the rest is
+restored and the task ends with a warning. The restore fails, and nothing is written, when the
+chosen client has been deleted or no longer allows restores.
+
+**Watch out** with destination `/` and overwriting: every run then replaces the original files on
+the client by those from the last backup, including changes made since.
+
 ### Restoring into Locutus
 
 With *Local (Locutus)* or a local client, the files go into the container. Use `/restore` as
@@ -623,7 +717,7 @@ restores anything there.
 
 ## Mailing the output of jobs
 
-Locutus can mail the output of backups, prunes and restores, the same output you see under
+Locutus can mail the output of backups, prunes, restores and diffs, the same output you see under
 **Logging**. This is optional.
 
 ### Setting up the mail server
@@ -642,12 +736,14 @@ Save and click **Send test mail**. To stop mailing, empty the host and save.
 
 ### Who gets the mail
 
-- **Scheduled backups and prunes**: fill in **Mail the output to** in the backup schedule and
-  in the prune schedule. Separate several addresses with commas. Leave it empty for no mail.
+- **Scheduled backups, prunes, diffs and restores**: fill in **Mail the output to** in the
+  schedule concerned. Separate several addresses with commas. Leave it empty for no mail.
+- **A summary of the backups**, for example once a week: see [Summary mail](#summary-mail).
 - **Back up now and Prune now**: the arrow next to the button opens a field with your own email
   address filled in. Change or empty it before clicking the button. Without opening it, the
   output is mailed to your own address.
-- **Restores**: the same field is below the restore options.
+- **Restores and diffs**: the same field is below the restore options and on the page
+  **Compare backups**.
   Local users set their address under **Settings**; users of an identity provider get it from
   the provider.
 
@@ -656,17 +752,50 @@ output of the job, for example `The output has been mailed to ops@example.com.` 
 the language of the person who started the job; scheduled jobs use
 `LOCUTUS_DEFAULT_LANGUAGE`.
 
+### Summary mail
+
+With several backups a day, a mail for every backup is a lot. A summary mail bundles them. Click
+**Backup schedule** on the page of the client and then **Summary mail**, choose when it is sent
+(by default every Monday at 08:00) and to whom.
+
+The mail per backup keeps working next to it. In the backup schedule you choose what you get:
+
+| Mail the output to | Only mail backups that failed | You get |
+|---|---|---|
+| filled in | off | a mail after every scheduled backup |
+| filled in | on | a mail right away when a scheduled backup fails; the rest is in the summary |
+| empty | – | only the summary |
+
+A backup with only warnings does not count as failed. A backup that is interrupted because Locutus
+itself is restarted is not mailed right away, but it is in the summary.
+
+Each summary covers all backups of that client since the previous summary, also those started by
+hand. The very first one only has the last backup. It contains:
+
+- the totals, also in the subject, so that you see at once whether something failed;
+- a line per backup, with the time, result and duration;
+- the output of borg, with the backups with a warning or error first.
+
+You also get the mail when no backups ran at all. The mail stays below 5 MB: of very long output
+the middle is left out, and if it still does not fit, the output of the oldest successful backups
+is left out. The mail says so, and the output remains available under **Logging**.
+
+If the mail cannot be sent, the reason is shown on the page **Summary mail** and Locutus tries
+again after an hour. Keep in mind that the summary is made from the logging: if the administrator
+keeps [logging of backups](#cleaning-up-logging) for a shorter time than the period of the summary,
+the older backups are missing.
+
 ## Cleaning up logging
 
-For every system, Locutus records which backups, prunes, deletions, restores and downloads have
-run, with the output of borg. That is the logging. It grows, so the administrator can clean it up
+For every system, Locutus records which backups, prunes, deletions, diffs, restores and downloads
+have run, with the output of borg. That is the logging. It grows, so the administrator can clean it up
 under **Logging**. There are three types:
 
 | Type | Contains |
 |------|----------|
 | Backup jobs | scheduled and manual backups |
-| Restore jobs | restores and downloads |
-| Other logging | prunes and deleted backups |
+| Restore jobs | scheduled and manual restores, and downloads |
+| Other logging | prunes, deleted backups and diffs |
 
 - **Automatically**: enter per type how many days of logging are kept and click **Save**. Older
   logging is deleted right away, and every hour after that. 0 means keep forever; that is the

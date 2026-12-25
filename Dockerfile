@@ -39,15 +39,17 @@ COPY .gi[t]/HEA[D] .gi[t]/packed-ref[s] ./.git/
 COPY .gi[t]/ref[s]/head[s] ./.git/refs/heads/
 
 # Build number: the BUILD build-arg when given, otherwise the first 5
-# characters of the current git commit. The version is in internal/version.
+# characters of the current git commit, or "dev" without .git (such as a
+# downloaded source archive; hence the "|| true" below). The version is in
+# internal/version.
 ARG BUILD=""
 ARG TARGETOS
 ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    commit="$(cat .git/HEAD 2>/dev/null)" && \
+    commit="$(cat .git/HEAD 2>/dev/null || true)" && \
     case "${commit}" in \
         "ref: "*) ref="${commit#ref: }" && \
-                  commit="$(cat ".git/${ref}" 2>/dev/null || sed -n "s| ${ref}\$||p" .git/packed-refs 2>/dev/null)" ;; \
+                  commit="$(cat ".git/${ref}" 2>/dev/null || sed -n "s| ${ref}\$||p" .git/packed-refs 2>/dev/null || true)" ;; \
     esac && \
     BUILD="${BUILD:-$(echo "${commit}" | cut -c1-5)}" && BUILD="${BUILD:-dev}" && \
     echo "Building Locutus build ${BUILD} for ${TARGETOS}/${TARGETARCH}" && \

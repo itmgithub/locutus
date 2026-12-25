@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$pl := .Data.Plan}}
+<p class="crumbs"><a href="/systems">{{t "systems.title"}}</a> › <a href="/systems/{{$d.System.ID}}">{{$d.System.Name}}</a> ›</p>
+<div class="page-header">
+  <h1>{{t "plan.diff_title" $d.System.Name}}</h1>
+  <a class="button secondary" href="/systems/{{$d.System.ID}}/diff">{{t "system.diff"}}</a>
+</div>
+<p class="muted section-intro">{{t "plan.diff_hint"}}</p>
+
+<form method="post" action="/systems/{{$d.System.ID}}/schedule/diff" class="stacked">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+
+  <div class="panel">
+    <h2>{{t "plan.when_diff"}}</h2>
+    <label class="check"><input type="checkbox" name="diff_enabled" value="1" {{if $pl.DiffEnabled}}checked{{end}}> {{t "plan.diff_enabled"}}</label>
+    {{template "schedule-editor" $d.Schedule}}
+    {{if $d.Notify.Enabled}}
+    <label for="notify_email">{{t "notify.label"}} <span class="hint">{{t "notify.schedule_hint"}}</span></label>
+    <input type="email" multiple id="notify_email" name="notify_email" value="{{$pl.DiffEmail}}" placeholder="{{t "notify.placeholder"}}">
+    {{else}}
+    <p class="hint">{{t "plan.diff_no_mail"}}</p>
+    {{end}}
+  </div>
+
+  <div class="form-actions">
+    <button type="submit">{{t "common.save"}}</button>
+    <a class="button secondary" href="/systems/{{$d.System.ID}}">{{t "common.cancel"}}</a>
+  </div>
+</form>
+{{end}}

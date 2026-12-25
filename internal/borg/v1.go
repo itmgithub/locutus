@@ -164,3 +164,55 @@ func (v1) DeleteArgs(repo, archive string) []string {
 func (v1) CompactArgs(repo string) []string {
 	return []string{"compact", "--info", "--lock-wait", lockWait, "--", repo}
 }
+
+// DiffArgs compares two archives of a repository; every line of the output is
+// a JSON object for one path. --sort is not used: recent 1.4 releases print a
+// deprecation warning for it and older ones do not know its replacement.
+func (v1) DiffArgs(repo, older, newer string) []string {
+	return []string{"diff", "--json-lines", "--lock-wait", lockWait, "--", archiveRef(repo, older), newer}
+}
+
+// ownerName formats a user and group; borg reports null for an id without a
+// name on the machine that made the backup.
+func ownerName(user, group flexString) string {
+	if user == "" {
+		user = "(unknown)"
+	}
+	if group == "" {
+		group = "(unknown)"
+	}
+	return string(user + ":" + group)
+}
+
+func (v1) ParseDiff(line []byte) (DiffEntry, error) {
+	var raw struct {
+		Path    string `json:"path"`
+		Changes []struct {
+			Type     string     `json:"type"`
+			Size     int64      `json:"size"`
+			Added    int64      `json:"added"`
+			Removed  int64      `json:"removed"`
+			OldMode  string     `json:"old_mode"`
+			NewMode  string     `json:"new_mode"`
+			OldUser  flexString `json:"old_user"`
+			NewUser  flexString `json:"new_user"`
+			OldGroup flexString `json:"old_group"`
+			NewGroup flexString `json:"new_group"`
+		} `json:"changes"`
+	}
+	if err := json.Unmarshal(line, &raw); err != nil {
+		return DiffEntry{}, err
+	}
+	e := DiffEntry{Path: raw.Path}
+	for _, c := range raw.Changes {
+		dc := DiffChange{Type: c.Type, Size: c.Size, Added: c.Added, Removed: c.Removed}
+		switch c.Type {
+		case "mode":
+			dc.Old, dc.New = c.OldMode, c.NewMode
+		case "owner":
+			dc.Old, dc.New = ownerName(c.OldUser, c.OldGroup), ownerName(c.NewUser, c.NewGroup)
+		}
+		e.Changes = append(e.Changes, dc)
+	}
+	return e, nil
+}

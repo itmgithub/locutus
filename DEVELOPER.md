@@ -12,7 +12,7 @@ Locutus does and how to install and use it, see [README.md](README.md) and
 3. [Dependencies](#dependencies)
 4. [Startup](#startup)
 5. [An HTTP request, from start to end](#an-http-request-from-start-to-end)
-6. [Jobs: backup, prune, delete and restore](#jobs-backup-prune-delete-and-restore)
+6. [Jobs: backup, prune, delete, restore and diff](#jobs-backup-prune-delete-restore-and-diff)
 7. [The borg layer](#the-borg-layer)
 8. [The Locutus client container](#the-locutus-client-container)
 9. [Data model and migrations](#data-model-and-migrations)
@@ -73,7 +73,6 @@ internal/
   tlsutil/     extra CA certificates for outgoing TLS
   version/     Version (edited by hand) and Build (set with -ldflags)
 contrib/locutus-borg-wrapper.sh   optional forced command for the Locutus key on clients
-remove-from-publicgit.sh          removes internal files before publishing (see Publish a public repository)
 docker/mkrootfs.sh                builds the Alpine root file system of both images
 Dockerfile, build.sh, docker-compose.yml, client/docker-compose.yml
 ```
@@ -194,9 +193,15 @@ find the handler of a page.
   systems ([admin_systems.go](internal/controllers/admin_systems.go)), client containers
   ([containers.go](internal/controllers/containers.go)), logging ([admin_logging.go](internal/controllers/admin_logging.go)),
   mail ([admin_mail.go](internal/controllers/admin_mail.go)). **The admin has no access to backups or files.**
-- `/systems/...` — viewers, restorers and backuppers, only for *assigned* systems: overview, archive
-  browsing, download, restore, job detail ([systems.go](internal/controllers/systems.go)), and
-  backup/prune schedules and "run now" ([plans.go](internal/controllers/plans.go)).
+- `/systems/...` — every role except admin, only for *assigned* systems: overview, archive
+  browsing, download, restore, job detail ([systems.go](internal/controllers/systems.go)),
+  backup/prune schedules and "run now" ([plans.go](internal/controllers/plans.go)), the diff schedule
+  and comparing two archives ([diff.go](internal/controllers/diff.go)) and the restore schedule
+  ([restore_plan.go](internal/controllers/restore_plan.go)).
+
+The roles `restorer` and `backupper` are independent; `backup_restorer` is both, and the only one
+that may schedule restores. In templates use the methods of `models.User` (`CanRestore`,
+`CanBackup`, `CanCompare`, `CanScheduleRestore`), never the role itself.
 
 Role checks (`requireRole`) answer *may this role do this kind of thing*. Whether the user may
 touch *this* system is checked in the handler with `userSystem` (or `planClient` / `loadPlan`,
@@ -244,7 +249,7 @@ Conventions that follow from this:
   `Data`, usually a small struct defined next to the handler.
 - Form input: `formText` (trimmed), `formID`, `formIDs`, `formInt`, `pathID`.
 
-## Jobs: backup, prune, delete and restore
+## Jobs: backup, prune, delete, restore and diff
 
 Everything that runs borg for longer than a moment is a **job**: a row in the `jobs` table with
 its kind, status and the complete output. Jobs run in the background in
@@ -255,7 +260,7 @@ page, which refreshes while the job runs.
 
 ```
 scheduled:  Scheduler.Run ─(every 20 s)─▶ checkPlans ─▶ Start(StartRequest{Trigger: schedule})
-manual:     controller ─▶ sched.Start / StartDelete / StartRestore
+manual:     controller ─▶ sched.Start / StartDelete / StartRestore / StartDiff
                                     │
                                     ▼
                          start(job):  lock system (running[id]) ─ ErrBusy if taken
@@ -270,14 +275,28 @@ Key rules:
 
 - **At most one job per system** at a time (`running map[int64]bool` under a mutex). A restore runs
   as a job of the system the archive belongs to.
+- **Scheduled restores and diffs** start without an archive: the job looks up the last backup (or
+  the last two) when it runs and records them with `SetJobArchives`. They wait while another job of
+  the system runs, so they use a backup that was planned at the same time
+  ([diff.go](internal/scheduler/diff.go), [restore_plan.go](internal/scheduler/restore_plan.go)).
+- A scheduled restore checks its target again on every run. The target of a plan has no foreign
+  key: a deleted target must make the job fail, never turn into 0 (the Locutus container).
 - The exit code of borg decides the status: 0 = success, 1 = warning, anything else = failed.
-- `checkPlans` moves `next_backup_at` / `next_prune_at` **before** starting the job, so a
+- `checkPlans` moves `next_backup_at` (and the other `next_..._at`) **before** starting the job, so a
   missed run (Locutus was down) is caught up once, not repeatedly.
 - On start, `FailRunningJobs` marks jobs that were running when Locutus stopped as failed.
 - A job gets a 24-hour timeout and the scheduler context; on shutdown `Wait` gives running jobs
   30 seconds.
 - Mailing happens after the system lock is released (a slow SMTP server must not block the next
   job); the result of mailing is appended to the job output ([notify.go](internal/scheduler/notify.go)).
+
+### Summary mail
+
+The summary mail ([summary.go](internal/scheduler/summary.go)) is not a job: it only reads the job
+history, so it neither takes the system lock nor waits for it. `summary_since` marks the end of
+the previous summary (0: none yet, the first only has the last backup) and only moves when a mail has been sent, so no backup is skipped or sent
+twice. The size limit is checked with `mail.EncodedSize`, because quoted-printable makes the
+message larger than the text.
 
 ### Interactive borg calls
 
@@ -358,6 +377,13 @@ borg export-tar ──pipe──▶ restorePlan.filter ──pipe──▶ Resto
 directories and `Config.ProtectedPaths()`) and `remoteTarget` (over SSH with two fixed commands,
 `RestoreCommands`). File names never appear on a command line.
 
+### Diff
+
+`Service.Diff` ([diff.go](internal/borg/diff.go)) reads `borg diff --json-lines` line by line,
+lists the differences and ends with a summary. Differences in timestamps only are ignored. The
+list is limited to `maxDiffList`, below the maximum size of stored job output, so that the
+summary at the end of the job page and the mail is always complete.
+
 ### SSH and host keys
 
 [internal/remote](internal/remote/remote.go) is a thin SSH client on `golang.org/x/crypto/ssh`.
@@ -406,8 +432,8 @@ The whole schema is in [internal/db/db.go](internal/db/db.go). The main tables:
 | `users`, `sessions`, `auth_states`, `identity_providers` | accounts, logins, pending OIDC/SAML logins |
 | `systems` | repositories and clients (`kind`), with encrypted `ssh_key`, `prune_ssh_key`, `passphrase`; a client points to its repository with `repository_id` |
 | `system_users` | which users may see which systems |
-| `backup_plans` | one row per client: paths, excludes, schedules, retention, next run times, mail addresses |
-| `jobs` | history and output of backups, prunes, deletes and restores |
+| `backup_plans` | one row per client: paths, excludes, retention, what is restored where, and per kind of job the schedule, next run time and mail addresses |
+| `jobs` | history and output of backups, prunes, deletes, restores and diffs |
 | `restores` | history of downloads |
 | `client_containers` | per host:port: the encrypted management key and the result of the last push |
 | `settings` | key/value settings of the admin (mail server, log retention) |
@@ -424,13 +450,20 @@ Things to know:
 
 ### Migrations
 
-`migrations` is a list of SQL strings; `schema_version` records how many have been applied, and
-each one runs in its own transaction. Rules (see also the comment above the list):
+`migrations` is a list of SQL strings; `schema_version` records how many have been applied. All
+pending ones run in one transaction, so an upgrade succeeds completely or changes nothing.
+
+Before that, `backup` ([backup.go](internal/db/backup.go)) copies the database with `VACUUM INTO`
+to `locutus-backup-<version>.db`; without a copy there is no upgrade. The version comes from the
+setting `locutus_version`, which every start records. After the upgrade older copies are deleted.
+A database with more migrations than the program knows is refused. Rules (see also the comment above the list):
 
 - **Within a major version, never change an existing entry; only append a new one.** A 1.x
   database of any earlier minor version must upgrade in one go.
 - Write migrations that work on every earlier 1.x database (`ALTER TABLE ... ADD COLUMN ...
   DEFAULT ...`, `CREATE TABLE`), and extend `TestUpgradeFromV10` when you add one.
+- To change a `CHECK`, replace the column (add, copy, drop, rename; see v1.5). Never drop and
+  recreate a table that others refer to: `ON DELETE CASCADE` then empties those as well.
 - A new major version (2.0) starts again from one migration with the complete schema and comes
   with an upgrade script for 1.x databases.
 
@@ -609,13 +642,14 @@ Notes on the tests:
 
 - Tests are plain `testing` table tests, next to the code (`*_test.go` in the same package, so
   they can test unexported functions). There is no test framework or mocking library.
-- Tests that need external programs skip when they are missing (`TestRestoreLocal` needs `borg`
-  and `tar`). Run the full set in an environment with borg, such as the builder image with
+- Tests that need external programs skip when they are missing (`TestRestoreLocal`, `TestDiff` and the tests
+  of the scheduler need `borg` and `tar`). Run the full set in an environment with borg, such as the builder image with
   `apk add borgbackup tar`.
 - `TestTemplatesParse` parses all templates and `TestCatalogsComplete` checks the translations:
   run the tests after every template or text change.
-- There are no HTTP end-to-end tests. After a change in controllers or templates, click through
-  the affected pages with both an admin and a backupper account, in both languages.
+- `TestRoles` checks which role may open which page; add new routes under `/systems/{id}` to it.
+- There are no other HTTP end-to-end tests. After a change in controllers or templates, click through
+  the affected pages with an admin, a backupper and a backup and restore account, in both languages.
 
 ## Recipes for common changes
 
@@ -660,25 +694,3 @@ of `docker-compose.yml`.
 3. Check that migrations are append-only and that the wrapper and the client container are in
    line with Locutus.
 4. Commit as "Release vX.Y …" and build the images (`build.sh` or `docker buildx`).
-
-### Publish a public repository
-
-[remove-from-publicgit.sh](remove-from-publicgit.sh) removes what does not belong in a public
-repository: internal notes (`PLAN.md`, `CLAUDE.md`, `AGENTS.md`, `.claude/`), the script itself,
-and files that may hold secrets (`.env`, runtime data such as `data/` and `*.db`, TLS and SSH
-private keys). It only touches files tracked by git and never commits or pushes.
-
-1. Run `./remove-from-publicgit.sh` without options. It only lists what it would remove and warns
-   about secrets in git and about files that are mentioned elsewhere. A secret that was ever
-   committed must be revoked and replaced, not just removed.
-2. Never run `--apply` in the development repository. Make a fresh clone instead, run
-   `./remove-from-publicgit.sh --apply` there, then build and test (`go test ./...`, `build.sh`).
-3. The removed files are still in the git history, so never push this history to a public
-   repository. Publish an orphan branch with only the current state instead:
-   ```sh
-   git checkout --orphan public
-   git commit -m "Release vX.Y"
-   git push <public-remote> public:main
-   ```
-4. When you add a new kind of internal or sensitive file, add its pattern to the lists at the top
-   of the script in the same change, and run it without options to check the result.

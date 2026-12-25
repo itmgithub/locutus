@@ -209,12 +209,12 @@ directory as well saves you from accepting a new host key.
 ## 6. Assign the systems
 
 As the administrator, go to **Systems**, open the client `nas` and, under **Assigned users**,
-assign the backupper (see step 2 of the [QuickStart](../QuickStart.md#2-create-the-local-users)).
+assign the user with the role Backup and restore (see step 2 of the [QuickStart](../QuickStart.md#2-create-the-local-users)).
 Do the same for any restorers and viewers. Log out as the administrator.
 
 ## 7. Schedule the backups
 
-Log in as the backupper, open **My systems** and choose `nas`.
+Log in as that user, open **My systems** and choose `nas`.
 
 1. **Backup schedule**: enter the mounted directories, for example
 

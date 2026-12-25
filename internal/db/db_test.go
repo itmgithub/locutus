@@ -23,6 +23,8 @@ func TestUpgradeFromV10(t *testing.T) {
 		`INSERT INTO systems (name, kind, location, created_at) VALUES ('repo', 'repository', 'local', 1)`,
 		`INSERT INTO backup_plans (system_id, enabled) VALUES (1, 1)`,
 		`INSERT INTO jobs (system_id, kind, trigger, status, started_at) VALUES (1, 'backup', 'manual', 'success', 1)`,
+		`INSERT INTO users (id, username, role, created_at) VALUES (1, 'b', 'backupper', 1), (2, 'r', 'restorer', 1)`,
+		`INSERT INTO system_users (system_id, user_id) VALUES (1, 1), (1, 2)`,
 	} {
 		if _, err := old.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -68,6 +70,37 @@ func TestUpgradeFromV10(t *testing.T) {
 	}
 	if unencrypted || relocated {
 		t.Errorf("new repository: allow_unencrypted %v, allow_relocated %v, want both false", unencrypted, relocated)
+	}
+
+	// Before v1.5 a backupper could also restore: that is now a role of its
+	// own. Users keep their assigned systems.
+	for id, want := range map[int]string{1: "backup_restorer", 2: "restorer"} {
+		var role string
+		if err := database.QueryRow(`SELECT u.role FROM users u JOIN system_users s ON s.user_id = u.id WHERE u.id = ?`, id).Scan(&role); err != nil {
+			t.Fatal(err)
+		}
+		if role != want {
+			t.Errorf("role of user %d = %q, want %q", id, role, want)
+		}
+	}
+
+	// v1.5 replaces the kind of jobs: the history is kept and diffs are allowed.
+	var kind, status, base string
+	if err := database.QueryRow(`SELECT kind, status, base_archive FROM jobs WHERE id = 1`).Scan(&kind, &status, &base); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "backup" || status != "success" || base != "" {
+		t.Errorf("job after the upgrade: %q %q %q", kind, status, base)
+	}
+	if _, err := database.Exec(`INSERT INTO jobs (system_id, kind, trigger, status, started_at) VALUES (1, 'diff', 'manual', 'success', 1)`); err != nil {
+		t.Errorf("diff job: %v", err)
+	}
+	var diffEnabled, restoreEnabled bool
+	if err := database.QueryRow(`SELECT diff_enabled, restore_enabled FROM backup_plans`).Scan(&diffEnabled, &restoreEnabled); err != nil {
+		t.Fatal(err)
+	}
+	if diffEnabled || restoreEnabled {
+		t.Errorf("after the upgrade diff %v and restore %v are enabled", diffEnabled, restoreEnabled)
 	}
 
 	// Opening again changes nothing.

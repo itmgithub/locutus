@@ -11,18 +11,21 @@ import (
 //   - admin: manages identity providers, users, roles and systems; has no
 //     access to backups or files.
 //   - viewer: sees the backups, restores and archive contents of assigned systems.
-//   - restorer: viewer + downloads files from archives.
-//   - backupper: restorer + maintains backup and prune schedules of clients.
+//   - restorer: viewer + compares archives, and downloads and restores files.
+//   - backupper: viewer + compares archives, maintains the backup, prune and
+//     diff schedules of clients and deletes archives; cannot restore.
+//   - backup_restorer: restorer and backupper in one + scheduled restores.
 const (
-	RoleNone      = ""
-	RoleAdmin     = "admin"
-	RoleViewer    = "viewer"
-	RoleRestorer  = "restorer"
-	RoleBackupper = "backupper"
+	RoleNone           = ""
+	RoleAdmin          = "admin"
+	RoleViewer         = "viewer"
+	RoleRestorer       = "restorer"
+	RoleBackupper      = "backupper"
+	RoleBackupRestorer = "backup_restorer"
 )
 
 // Roles lists all assignable roles.
-var Roles = []string{RoleAdmin, RoleViewer, RoleRestorer, RoleBackupper}
+var Roles = []string{RoleAdmin, RoleViewer, RoleRestorer, RoleBackupper, RoleBackupRestorer}
 
 // ValidRole reports whether role is a known role (including "no role").
 func ValidRole(role string) bool {
@@ -67,14 +70,21 @@ func (st *Store) SetUserSettings(id int64, language, systemsView string) error {
 
 // CanView reports whether the user may see backups of assigned systems.
 func (u *User) CanView() bool {
-	return u.Role == RoleViewer || u.Role == RoleRestorer || u.Role == RoleBackupper
+	return u.Role == RoleViewer || u.CanRestore() || u.CanBackup()
 }
 
-// CanRestore reports whether the user may download files from archives.
-func (u *User) CanRestore() bool { return u.Role == RoleRestorer || u.Role == RoleBackupper }
+// CanRestore reports whether the user may download and restore files from archives.
+func (u *User) CanRestore() bool { return u.Role == RoleRestorer || u.Role == RoleBackupRestorer }
 
-// CanBackup reports whether the user may maintain backup schedules.
-func (u *User) CanBackup() bool { return u.Role == RoleBackupper }
+// CanBackup reports whether the user may maintain backup, prune and diff
+// schedules, start those jobs and delete archives.
+func (u *User) CanBackup() bool { return u.Role == RoleBackupper || u.Role == RoleBackupRestorer }
+
+// CanCompare reports whether the user may compare two archives.
+func (u *User) CanCompare() bool { return u.CanRestore() || u.CanBackup() }
+
+// CanScheduleRestore reports whether the user may maintain scheduled restores.
+func (u *User) CanScheduleRestore() bool { return u.CanRestore() && u.CanBackup() }
 
 // IsLocal reports whether the user authenticates with a local password.
 func (u *User) IsLocal() bool { return u.ProviderID == 0 }

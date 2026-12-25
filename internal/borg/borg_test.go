@@ -50,6 +50,14 @@ func TestV1Args(t *testing.T) {
 	}
 }
 
+func TestV1Diff(t *testing.T) {
+	got := v1{}.DiffArgs("/repo", "web.1", "web.2")
+	want := []string{"diff", "--json-lines", "--lock-wait", "600", "--", "/repo::web.1", "web.2"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("diff args\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestParseArchives(t *testing.T) {
 	out := []byte(`{"archives":[{"name":"a.1","start":"2026-01-01T10:00:00.000000"},{"name":"a.2","start":"2026-01-02T10:00:00.000000"}]}`)
 	list, err := v1{}.ParseArchives(out)

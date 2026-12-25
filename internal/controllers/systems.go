@@ -159,6 +159,9 @@ type overviewData struct {
 	Plan       *models.BackupPlan
 	BackupDesc string
 	PruneDesc  string
+	DiffDesc   string
+	RestDesc   string // the restore schedule
+	SumDesc    string // the schedule of the summary mail
 	Running    bool
 	Retention  map[string]int // days of logging kept per category, 0 = forever
 	Notify     notifyField    // "mail the output to" of Back up now and Prune now
@@ -202,6 +205,9 @@ func (a *App) systemOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		data.BackupDesc = a.describeExpr(r, data.Plan.Schedule)
 		data.PruneDesc = a.describeExpr(r, data.Plan.PruneSchedule)
+		data.DiffDesc = a.describeExpr(r, data.Plan.DiffSchedule)
+		data.RestDesc = a.describeExpr(r, data.Plan.RestoreSchedule)
+		data.SumDesc = a.describeExpr(r, data.Plan.SummarySchedule)
 	}
 	if repo, err := scheduler.RepoFor(a.store, data.Repository); err != nil {
 		data.ArchiveErr = err.Error()
@@ -517,7 +523,7 @@ func (a *App) archiveRestore(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/systems/"+itoa(s.ID)+"/jobs/"+itoa(job.ID), http.StatusSeeOther)
 }
 
-// jobDetail shows the output of a backup, prune, delete or restore job.
+// jobDetail shows the output of a job.
 func (a *App) jobDetail(w http.ResponseWriter, r *http.Request) {
 	s := a.userSystem(w, r)
 	if s == nil {

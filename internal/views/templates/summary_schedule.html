@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$pl := .Data.Plan}}
+<p class="crumbs"><a href="/systems">{{t "systems.title"}}</a> › <a href="/systems/{{$d.System.ID}}">{{$d.System.Name}}</a> ›</p>
+<div class="page-header">
+  <h1>{{t "plan.summary_title" $d.System.Name}}</h1>
+  <a class="button secondary" href="/systems/{{$d.System.ID}}/schedule/backup">{{t "plan.to_backup"}}</a>
+</div>
+<p class="muted section-intro">{{t "plan.summary_hint"}}</p>
+{{if and $pl.SummaryEnabled $pl.SummaryError}}<div class="errors">{{t "plan.summary_failed" (date $pl.NextSummaryAt)}}<pre class="code">{{$pl.SummaryError}}</pre></div>{{end}}
+{{if and $pl.BackupEmail (not $pl.BackupEmailFailed) $d.Notify.Enabled}}<div class="flash info">{{t "plan.summary_double" $pl.BackupEmail}}</div>{{end}}
+
+<form method="post" action="/systems/{{$d.System.ID}}/schedule/summary" class="stacked">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+
+  <div class="panel">
+    <h2>{{t "plan.when_summary"}}</h2>
+    {{if not $d.Notify.Enabled}}<p class="error-text">{{t "plan.summary_no_mail"}}</p>{{end}}
+    <label class="check"><input type="checkbox" name="summary_enabled" value="1" {{if $pl.SummaryEnabled}}checked{{end}}> {{t "plan.summary_enabled"}}</label>
+    {{template "schedule-editor" $d.Schedule}}
+    {{if $d.Notify.Enabled}}
+    <label for="notify_email">{{t "plan.summary_email"}} <span class="hint">{{t "plan.summary_email_hint"}}</span></label>
+    <input type="email" multiple id="notify_email" name="notify_email" value="{{$pl.SummaryEmail}}" placeholder="{{t "notify.placeholder"}}">
+    {{end}}
+  </div>
+
+  <div class="form-actions">
+    <button type="submit">{{t "common.save"}}</button>
+    <a class="button secondary" href="/systems/{{$d.System.ID}}">{{t "common.cancel"}}</a>
+  </div>
+</form>
+{{end}}

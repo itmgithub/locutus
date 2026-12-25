@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"mime/quotedprintable"
 	"net"
@@ -39,8 +40,12 @@ func DefaultPort(security string) int {
 	return 587
 }
 
-// timeout bounds connecting to and talking with the mail server.
-const timeout = 60 * time.Second
+// timeout bounds connecting to and talking with the mail server; a large
+// message gets a second more for every minSpeed bytes.
+const (
+	timeout  = 60 * time.Second
+	minSpeed = 50_000
+)
 
 // Config describes the mail server.
 type Config struct {
@@ -125,7 +130,7 @@ func Send(ctx context.Context, c *Config, m Message) error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout+time.Duration(len(data)/minSpeed)*time.Second)
 	defer cancel()
 	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	tlsConfig := &tls.Config{ServerName: c.Host, RootCAs: c.RootCAs, MinVersion: tls.VersionTLS12}
@@ -270,13 +275,35 @@ func (m Message) bytes(from string) ([]byte, error) {
 	b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
 	b.WriteString("Auto-Submitted: auto-generated\r\n")
 	b.WriteString("\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	body := strings.ReplaceAll(strings.ReplaceAll(m.Body, "\r\n", "\n"), "\n", "\r\n")
-	if _, err := qp.Write([]byte(body)); err != nil {
-		return nil, err
-	}
-	if err := qp.Close(); err != nil {
+	if err := writeBody(&b, m.Body); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// writeBody encodes the text of a message (quoted-printable, CRLF).
+func writeBody(w io.Writer, body string) error {
+	qp := quotedprintable.NewWriter(w)
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
+	if _, err := qp.Write([]byte(body)); err != nil {
+		return err
+	}
+	return qp.Close()
+}
+
+// countWriter counts what is written to it.
+type countWriter int
+
+func (c *countWriter) Write(p []byte) (int, error) {
+	*c += countWriter(len(p))
+	return len(p), nil
+}
+
+// EncodedSize returns how many bytes a text takes in a message as it is sent;
+// letters outside ASCII take several times their size. For texts that end
+// with a line break, the sizes of the parts add up to that of the whole.
+func EncodedSize(text string) int {
+	var n countWriter
+	writeBody(&n, text) // a countWriter never fails
+	return int(n)
 }

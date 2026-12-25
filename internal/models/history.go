@@ -12,6 +12,7 @@ const (
 	JobPrune   = "prune"
 	JobDelete  = "delete"  // deletes one archive (Job.Archive)
 	JobRestore = "restore" // restores Job.Paths of Job.Archive to a target
+	JobDiff    = "diff"    // compares Job.BaseArchive with Job.Archive
 
 	TriggerSchedule = "schedule"
 	TriggerManual   = "manual"
@@ -25,7 +26,7 @@ const (
 // maxJobOutput limits the stored borg output per job.
 const maxJobOutput = 64 * 1024
 
-// Job is one backup, prune, delete or restore run of a system.
+// Job is one backup, prune, delete, restore or diff run of a system.
 type Job struct {
 	ID         int64
 	SystemID   int64
@@ -41,6 +42,11 @@ type Job struct {
 	// NotifyEmail is where the output is mailed when the job has finished
 	// (a comma separated list of addresses); "" is nowhere.
 	NotifyEmail string
+	// FailedEmail is where the output is mailed only when the job fails; it
+	// then becomes the NotifyEmail. It is not stored.
+	FailedEmail string
+	// BaseArchive is the older archive of a diff.
+	BaseArchive string
 
 	// Restores only. TargetID 0 is the Locutus container itself.
 	TargetID    int64
@@ -65,14 +71,14 @@ func (j *Job) Duration() time.Duration {
 }
 
 const jobColumns = `j.id, j.system_id, s.name, j.kind, j.trigger, j.username, j.status, j.archive, j.started_at, j.finished_at,
-	COALESCE(j.target_id, 0), j.target_name, j.destination, j.paths, j.dry_run, j.overwrite, j.bytes, j.notify_email`
+	COALESCE(j.target_id, 0), j.target_name, j.destination, j.paths, j.dry_run, j.overwrite, j.bytes, j.notify_email, j.base_archive`
 
 func scanJob(row interface{ Scan(...any) error }, withOutput bool) (*Job, error) {
 	var j Job
 	var started, finished int64
 	var paths string
 	dest := []any{&j.ID, &j.SystemID, &j.SystemName, &j.Kind, &j.Trigger, &j.Username, &j.Status, &j.Archive, &started, &finished,
-		&j.TargetID, &j.TargetName, &j.Destination, &paths, &j.DryRun, &j.Overwrite, &j.Bytes, &j.NotifyEmail}
+		&j.TargetID, &j.TargetName, &j.Destination, &paths, &j.DryRun, &j.Overwrite, &j.Bytes, &j.NotifyEmail, &j.BaseArchive}
 	if withOutput {
 		dest = append(dest, &j.Output)
 	}
@@ -87,14 +93,27 @@ func scanJob(row interface{ Scan(...any) error }, withOutput bool) (*Job, error)
 func (st *Store) CreateJob(j *Job) error {
 	j.StartedAt, j.Status = time.Now(), StatusRunning
 	res, err := st.db.Exec(`INSERT INTO jobs (system_id, kind, trigger, username, status, archive, started_at,
-		target_id, target_name, destination, paths, dry_run, overwrite, notify_email)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.SystemID, j.Kind, j.Trigger, j.Username, j.Status, j.Archive,
+		target_id, target_name, destination, paths, dry_run, overwrite, notify_email, base_archive)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.SystemID, j.Kind, j.Trigger, j.Username, j.Status, j.Archive,
 		j.StartedAt.Unix(), nullID(j.TargetID), j.TargetName, j.Destination, strings.Join(j.Paths, "\n"), j.DryRun, j.Overwrite,
-		j.NotifyEmail)
+		j.NotifyEmail, j.BaseArchive)
 	if err != nil {
 		return err
 	}
 	j.ID, err = res.LastInsertId()
+	return err
+}
+
+// SetJobArchives records the archives of a scheduled restore or diff, which
+// are only known once the job runs. base is "" for a restore.
+func (st *Store) SetJobArchives(id int64, archive, base string) error {
+	_, err := st.db.Exec(`UPDATE jobs SET archive = ?, base_archive = ? WHERE id = ?`, archive, base, id)
+	return err
+}
+
+// SetJobNotifyEmail records where the output of a job is mailed.
+func (st *Store) SetJobNotifyEmail(id int64, email string) error {
+	_, err := st.db.Exec(`UPDATE jobs SET notify_email = ? WHERE id = ?`, email, id)
 	return err
 }
 
@@ -141,7 +160,7 @@ func idArgs(ids []int64) []any {
 	return args
 }
 
-// ListJobs returns the latest backup, prune and delete jobs of the given
+// ListJobs returns the latest backup, prune, delete and diff jobs of the given
 // systems. Restore jobs are listed by ListRestores.
 func (st *Store) ListJobs(systemIDs []int64, limit int) ([]*Job, error) {
 	if len(systemIDs) == 0 {
@@ -151,6 +170,27 @@ func (st *Store) ListJobs(systemIDs []int64, limit int) ([]*Job, error) {
 		WHERE j.kind != 'restore' AND j.system_id IN (`+placeholders(len(systemIDs))+`)
 		ORDER BY j.started_at DESC, j.id DESC LIMIT ?`,
 		append(idArgs(systemIDs), limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []*Job
+	for rows.Next() {
+		j, err := scanJob(rows, false)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, j)
+	}
+	return list, rows.Err()
+}
+
+// ListFinishedBackups returns the backup jobs of a system that finished after
+// since, up to and including until; newest first and without their output.
+func (st *Store) ListFinishedBackups(systemID int64, since, until time.Time) ([]*Job, error) {
+	rows, err := st.db.Query(`SELECT `+jobColumns+` FROM jobs j JOIN systems s ON s.id = j.system_id
+		WHERE j.system_id = ? AND j.kind = ? AND j.status != ? AND j.finished_at > ? AND j.finished_at <= ?
+		ORDER BY j.started_at DESC, j.id DESC`, systemID, JobBackup, StatusRunning, unixOrZero(since), until.Unix())
 	if err != nil {
 		return nil, err
 	}

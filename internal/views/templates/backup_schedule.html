@@ -4,7 +4,10 @@
 <p class="crumbs"><a href="/systems">{{t "systems.title"}}</a> › <a href="/systems/{{$d.System.ID}}">{{$d.System.Name}}</a> ›</p>
 <div class="page-header">
   <h1>{{t "plan.backup_title" $d.System.Name}}</h1>
-  <a class="button secondary" href="/systems/{{$d.System.ID}}/schedule/prune">{{t "plan.to_prune"}}</a>
+  <div class="form-actions flush">
+    <a class="button secondary" href="/systems/{{$d.System.ID}}/schedule/prune">{{t "plan.to_prune"}}</a>
+    <a class="button secondary" href="/systems/{{$d.System.ID}}/schedule/summary">{{t "system.summary_schedule"}}</a>
+  </div>
 </div>
 {{if $pl.UpdatedBy}}<p class="muted section-intro">{{t "plan.updated" $pl.UpdatedBy (date $pl.UpdatedAt)}}</p>{{end}}
 
@@ -37,6 +40,8 @@
     {{if $d.Notify.Enabled}}
     <label for="notify_email">{{t "notify.label"}} <span class="hint">{{t "notify.schedule_hint"}}</span></label>
     <input type="email" multiple id="notify_email" name="notify_email" value="{{$pl.BackupEmail}}" placeholder="{{t "notify.placeholder"}}">
+    <label class="check"><input type="checkbox" name="email_failed" value="1" {{if $pl.BackupEmailFailed}}checked{{end}}> {{t "plan.email_failed"}}</label>
+    <p class="hint">{{t "plan.backup_mail_hint"}}</p>
     {{end}}
   </div>
 

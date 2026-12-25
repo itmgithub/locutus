@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}
+<p class="crumbs"><a href="/systems">{{t "systems.title"}}</a> › <a href="/systems/{{$d.System.ID}}">{{$d.System.Name}}</a> ›</p>
+<h1>{{t "diff.title" $d.System.Name}}</h1>
+<p class="muted section-intro">{{t "diff.intro"}}</p>
+
+{{if $d.ArchiveErr}}
+<div class="errors">{{t "system.archives_failed"}}<pre class="code">{{$d.ArchiveErr}}</pre></div>
+{{else if lt (len $d.Archives) 2}}
+<div class="panel"><p class="muted">{{t "diff.too_few"}}</p></div>
+{{else}}
+<form method="post" action="/systems/{{$d.System.ID}}/diff" class="stacked" data-busy="{{t "diff.starting"}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="panel">
+    <div class="row-2">
+      <div>
+        <label for="diff-older">{{t "diff.older"}}</label>
+        <select id="diff-older" name="older">
+          {{range $d.Archives}}<option value="{{.Name}}" {{if eq .Name $d.Older}}selected{{end}}>{{weekday .Start}} {{datesec .Start}} – {{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="diff-newer">{{t "diff.newer"}}</label>
+        <select id="diff-newer" name="newer">
+          {{range $d.Archives}}<option value="{{.Name}}" {{if eq .Name $d.Newer}}selected{{end}}>{{weekday .Start}} {{datesec .Start}} – {{.Name}}</option>{{end}}
+        </select>
+      </div>
+    </div>
+    {{if $d.Notify.Enabled}}
+    <label for="diff-notify">{{t "notify.label"}}</label>
+    <input type="email" multiple id="diff-notify" name="notify_email" value="{{$d.Email}}" placeholder="{{t "notify.placeholder"}}">
+    <p class="hint">{{t "notify.run_hint"}}</p>
+    {{end}}
+  </div>
+  <div class="form-actions">
+    <button type="submit">{{t "diff.start"}}</button>
+    <a class="button secondary" href="/systems/{{$d.System.ID}}">{{t "common.cancel"}}</a>
+  </div>
+</form>
+{{end}}
+{{end}}

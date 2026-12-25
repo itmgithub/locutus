@@ -70,6 +70,9 @@ func (s *Scheduler) jobMail(job *models.Job, to []string, lang string) mail.Mess
 	if job.Archive != "" {
 		row(t("archive.name"), job.Archive)
 	}
+	if job.BaseArchive != "" {
+		row(t("diff.base"), job.BaseArchive)
+	}
 	row(t("job.started"), job.StartedAt.Format(timeFormat))
 	row(t("job.finished"), job.FinishedAt.Format(timeFormat))
 	row(t("job.duration"), job.Duration().Round(time.Second).String())
@@ -95,6 +98,9 @@ func (s *Scheduler) jobMail(job *models.Job, to []string, lang string) mail.Mess
 	heading := t("job.output")
 	if job.Kind == models.JobRestore {
 		heading = t("job.output_restore")
+	}
+	if job.Kind == models.JobDiff {
+		heading = t("job.output_diff")
 	}
 	fmt.Fprintf(&b, "\n%s\n%s\n%s\n", heading, strings.Repeat("-", len([]rune(heading))), job.Output)
 

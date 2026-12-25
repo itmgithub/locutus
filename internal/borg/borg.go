@@ -126,6 +126,8 @@ type Driver interface {
 	CreateArgs(repo, archive string, opts CreateOptions) []string
 	PruneArgs(repo, glob string, keep Retention) []string
 	DeleteArgs(repo, archive string) []string
+	DiffArgs(repo, older, newer string) []string
+	ParseDiff(line []byte) (DiffEntry, error)
 	CompactArgs(repo string) []string
 }
 

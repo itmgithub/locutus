@@ -139,14 +139,21 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /admin/mail/test", admin(a.adminMailTest))
 
 	// Backups of assigned systems: viewers see, restorers also download and
-	// backuppers also maintain the backup and prune plans of clients.
+	// restore, backuppers maintain the schedules of clients but cannot restore,
+	// and backup and restore users can do both.
 	view := func(h http.HandlerFunc) http.HandlerFunc {
-		return a.requireRole(h, models.RoleViewer, models.RoleRestorer, models.RoleBackupper)
+		return a.requireRole(h, models.RoleViewer, models.RoleRestorer, models.RoleBackupper, models.RoleBackupRestorer)
 	}
 	restore := func(h http.HandlerFunc) http.HandlerFunc {
-		return a.requireRole(h, models.RoleRestorer, models.RoleBackupper)
+		return a.requireRole(h, models.RoleRestorer, models.RoleBackupRestorer)
 	}
-	backup := func(h http.HandlerFunc) http.HandlerFunc { return a.requireRole(h, models.RoleBackupper) }
+	backup := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireRole(h, models.RoleBackupper, models.RoleBackupRestorer)
+	}
+	compare := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireRole(h, models.RoleRestorer, models.RoleBackupper, models.RoleBackupRestorer)
+	}
+	scheduleRestore := func(h http.HandlerFunc) http.HandlerFunc { return a.requireRole(h, models.RoleBackupRestorer) }
 	mux.HandleFunc("GET /systems", view(a.systems))
 	mux.HandleFunc("GET /systems/{id}", view(a.systemOverview))
 	mux.HandleFunc("GET /systems/{id}/archives/{archive}", view(a.archiveBrowse))
@@ -159,6 +166,14 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /systems/{id}/schedule/backup", backup(a.backupPlanSubmit))
 	mux.HandleFunc("GET /systems/{id}/schedule/prune", backup(a.prunePlanForm))
 	mux.HandleFunc("POST /systems/{id}/schedule/prune", backup(a.prunePlanSubmit))
+	mux.HandleFunc("GET /systems/{id}/schedule/diff", backup(a.diffPlanForm))
+	mux.HandleFunc("POST /systems/{id}/schedule/diff", backup(a.diffPlanSubmit))
+	mux.HandleFunc("GET /systems/{id}/schedule/summary", backup(a.summaryPlanForm))
+	mux.HandleFunc("POST /systems/{id}/schedule/summary", backup(a.summaryPlanSubmit))
+	mux.HandleFunc("GET /systems/{id}/schedule/restore", scheduleRestore(a.restorePlanForm))
+	mux.HandleFunc("POST /systems/{id}/schedule/restore", scheduleRestore(a.restorePlanSubmit))
+	mux.HandleFunc("GET /systems/{id}/diff", compare(a.diffForm))
+	mux.HandleFunc("POST /systems/{id}/diff", compare(a.diffSubmit))
 	mux.HandleFunc("GET /systems/{id}/schedule/preview", backup(a.schedulePreview))
 	mux.HandleFunc("POST /systems/{id}/run/{kind}", backup(a.planRunNow))
 

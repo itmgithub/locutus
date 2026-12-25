@@ -1,6 +1,6 @@
-// Package scheduler is the background process that starts scheduled backups
-// and prunes of client systems, and runs manually triggered jobs (backups,
-// prunes, deletes and restores).
+// Package scheduler is the background process that starts the scheduled
+// backups, prunes, diffs and restores of client systems, and runs manually
+// triggered jobs (also deletes).
 package scheduler
 
 import (
@@ -97,8 +97,13 @@ func (s *Scheduler) checkPlans() {
 				s.store.SetNextBackup(p.SystemID, schedule.NextRun(p.Schedule, now))
 			} else if !p.NextBackupAt.After(now) {
 				s.store.SetNextBackup(p.SystemID, schedule.NextRun(p.Schedule, now))
-				if _, err := s.Start(StartRequest{SystemID: p.SystemID, Kind: models.JobBackup, Trigger: models.TriggerSchedule,
-					NotifyEmail: p.BackupEmail}); err != nil {
+				req := StartRequest{SystemID: p.SystemID, Kind: models.JobBackup, Trigger: models.TriggerSchedule}
+				if p.BackupEmailFailed {
+					req.FailedEmail = p.BackupEmail
+				} else {
+					req.NotifyEmail = p.BackupEmail
+				}
+				if _, err := s.Start(req); err != nil {
 					log.Printf("scheduler: backup of system %d: %v", p.SystemID, err)
 				}
 				continue // the prune waits for the next tick
@@ -115,6 +120,9 @@ func (s *Scheduler) checkPlans() {
 				}
 			}
 		}
+		s.checkDiffPlan(p, now)
+		s.checkRestorePlan(p, now)
+		s.checkSummaryPlan(p, now)
 	}
 }
 
@@ -125,6 +133,7 @@ type StartRequest struct {
 	Trigger     string
 	Username    string
 	NotifyEmail string // where the output is mailed; "" is nowhere
+	FailedEmail string // where it is mailed only when the job fails
 	Lang        string // language of that mail; "" is the default language
 }
 
@@ -135,7 +144,7 @@ func (s *Scheduler) Start(req StartRequest) (*models.Job, error) {
 		return nil, fmt.Errorf("unknown job kind %q", req.Kind)
 	}
 	return s.start(&models.Job{SystemID: req.SystemID, Kind: req.Kind, Trigger: req.Trigger, Username: req.Username,
-		NotifyEmail: req.NotifyEmail}, req.Lang)
+		NotifyEmail: req.NotifyEmail, FailedEmail: req.FailedEmail}, req.Lang)
 }
 
 // StartDelete begins deleting one archive of a client in the background.
@@ -166,6 +175,9 @@ func (s *Scheduler) StartRestore(req RestoreRequest) (*models.Job, error) {
 	}
 	if len(req.Paths) == 0 {
 		return nil, errors.New("nothing to restore")
+	}
+	if req.Archive == "" {
+		return nil, errors.New("no archive to restore from")
 	}
 	job := &models.Job{SystemID: req.SystemID, Kind: models.JobRestore, Trigger: models.TriggerManual, Username: req.Username,
 		Archive: req.Archive, Paths: req.Paths, Destination: req.Destination, DryRun: req.DryRun, Overwrite: req.Overwrite,
@@ -203,13 +215,18 @@ func (s *Scheduler) start(job *models.Job, lang string) (*models.Job, error) {
 	case job.Kind == models.JobRestore:
 		if repositoryOf(sys) == nil {
 			err = errors.New("system has no repository")
-		} else if sys.IsClient() && !strings.HasPrefix(job.Archive, sys.ArchivePrefix+".") {
+		} else if job.Archive == "" && !sys.IsClient() {
+			err = errors.New("a scheduled restore needs a client")
+		} else if sys.IsClient() && job.Archive != "" && !strings.HasPrefix(job.Archive, sys.ArchivePrefix+".") {
 			err = errors.New("the archive does not belong to this client")
 		}
 	case !sys.IsClient() || sys.Repository == nil:
 		err = errors.New("system is not a client with a repository")
 	case job.Kind == models.JobDelete && !strings.HasPrefix(job.Archive, sys.ArchivePrefix+"."):
 		err = errors.New("the archive does not belong to this client")
+	case job.Kind == models.JobDiff && job.Archive != "" &&
+		!(strings.HasPrefix(job.Archive, sys.ArchivePrefix+".") && strings.HasPrefix(job.BaseArchive, sys.ArchivePrefix+".")):
+		err = errors.New("the archives do not belong to this client")
 	case job.Kind == models.JobBackup:
 		job.Archive = borg.ArchiveName(sys.ArchivePrefix, time.Now())
 	}
@@ -223,13 +240,21 @@ func (s *Scheduler) start(job *models.Job, lang string) (*models.Job, error) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		var status string
 		func() {
 			defer release()
-			s.execute(ctx, sys, job)
+			status = s.execute(ctx, sys, job)
 		}()
 		// Mail after the system is free again: a slow mail server must not
 		// hold up the next job.
-		if job.NotifyEmail != "" {
+		email := job.NotifyEmail
+		if email == "" && job.FailedEmail != "" && status == models.StatusFailed {
+			email = job.FailedEmail
+			if err := s.store.SetJobNotifyEmail(job.ID, email); err != nil {
+				log.Printf("mail job %d: %v", job.ID, err)
+			}
+		}
+		if email != "" {
 			s.notify(context.WithoutCancel(ctx), job.ID, lang)
 		}
 	}()
@@ -244,8 +269,8 @@ func repositoryOf(sys *models.System) *models.System {
 	return sys.Repository
 }
 
-// execute runs the job and stores the result.
-func (s *Scheduler) execute(parent context.Context, sys *models.System, job *models.Job) {
+// execute runs the job, stores the result and returns its status.
+func (s *Scheduler) execute(parent context.Context, sys *models.System, job *models.Job) string {
 	ctx, cancel := context.WithTimeout(parent, jobTimeout)
 	defer cancel()
 	var out bytes.Buffer
@@ -265,6 +290,7 @@ func (s *Scheduler) execute(parent context.Context, sys *models.System, job *mod
 		log.Printf("scheduler: store job %d: %v", job.ID, err)
 	}
 	log.Printf("%s of %s finished: %s", job.Kind, sys.Name, status)
+	return status
 }
 
 func (s *Scheduler) runJob(ctx context.Context, sys *models.System, job *models.Job, out *bytes.Buffer) (int, error) {
@@ -272,8 +298,14 @@ func (s *Scheduler) runJob(ctx context.Context, sys *models.System, job *models.
 	if err != nil {
 		return -1, err
 	}
-	if job.Kind == models.JobRestore {
+	switch job.Kind {
+	case models.JobRestore:
+		if job.Archive == "" {
+			return s.runScheduledRestore(ctx, sys, repo, job, out)
+		}
 		return s.runRestore(ctx, repo, job, out)
+	case models.JobDiff:
+		return s.runDiff(ctx, sys, repo, job, out)
 	}
 	plan, err := s.store.GetPlan(sys.ID)
 	if err != nil {
@@ -320,6 +352,10 @@ func (s *Scheduler) runRestore(ctx context.Context, repo *borg.Repo, job *models
 		}
 		if !sys.IsClient() {
 			return -1, errors.New("a restore can only go to a client")
+		}
+		// Checked again here: a schedule can be older than this setting.
+		if !sys.AllowRestore {
+			return -1, fmt.Errorf("restores to client %s are not allowed", sys.Name)
 		}
 		if sys.IsRemote() {
 			sec, err := s.store.SystemSecrets(sys.ID)

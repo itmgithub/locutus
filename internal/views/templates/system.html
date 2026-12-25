@@ -13,6 +13,8 @@
   <div class="form-actions flush">
     <a class="button secondary" href="/systems/{{$s.ID}}/schedule/backup">{{t "system.backup_schedule"}}</a>
     <a class="button secondary" href="/systems/{{$s.ID}}/schedule/prune">{{t "system.prune_schedule"}}</a>
+    <a class="button secondary" href="/systems/{{$s.ID}}/schedule/diff">{{t "system.diff_schedule"}}</a>
+    {{if $u.CanScheduleRestore}}<a class="button secondary" href="/systems/{{$s.ID}}/schedule/restore">{{t "system.restore_schedule"}}</a>{{end}}
     <div class="split-button">
       <button type="submit" form="run-backup" {{if $d.Running}}disabled{{end}}>{{t "system.backup_now"}}</button>
       {{if $d.Notify.Enabled}}<button type="button" class="split-toggle" aria-expanded="false" aria-controls="run-backup-mail"
@@ -54,6 +56,12 @@
     <span class="value">{{if .Enabled}}{{$d.BackupDesc}}<span class="muted small">{{t "systems.next"}} {{date .NextBackupAt}}</span>{{else}}{{t "systems.not_scheduled"}}{{end}}</span></div>
   <div class="stat"><span class="label">{{t "system.prune_schedule"}}</span>
     <span class="value">{{if .PruneEnabled}}{{$d.PruneDesc}}<span class="muted small">{{t "systems.next"}} {{date .NextPruneAt}}</span>{{else}}{{t "systems.not_scheduled"}}{{end}}</span></div>
+  {{if .DiffEnabled}}<div class="stat"><span class="label">{{t "system.diff_schedule"}}</span>
+    <span class="value">{{$d.DiffDesc}}<span class="muted small">{{t "systems.next"}} {{date .NextDiffAt}}</span></span></div>{{end}}
+  {{if .RestoreEnabled}}<div class="stat"><span class="label">{{t "system.restore_schedule"}}</span>
+    <span class="value">{{$d.RestDesc}}<span class="muted small">{{t "systems.next"}} {{date .NextRestoreAt}}</span></span></div>{{end}}
+  {{if .SummaryEnabled}}<div class="stat"><span class="label">{{t "system.summary_schedule"}}</span>
+    <span class="value">{{$d.SumDesc}}<span class="muted small">{{t "systems.next"}} {{date .NextSummaryAt}}</span>{{if .SummaryError}}<span class="error-text small">{{t "system.summary_failed"}}</span>{{end}}</span></div>{{end}}
   <div class="stat"><span class="label">{{t "plan.retention"}}</span>
     <span class="value">{{t "plan.retention_short" .KeepHourly .KeepDaily .KeepWeekly .KeepMonthly .KeepYearly}}</span></div>
   <div class="stat"><span class="label">{{t "plan.paths"}}</span>
@@ -61,7 +69,10 @@
 </div>
 {{end}}
 
-<h2>{{t "system.archives"}}</h2>
+<div class="page-header">
+  <h2>{{t "system.archives"}}</h2>
+  {{if and $s.IsClient $u.CanCompare (gt (len $d.Archives) 1)}}<a class="button secondary" href="/systems/{{$s.ID}}/diff">{{t "system.diff"}}</a>{{end}}
+</div>
 {{if $d.ArchiveErr}}
   <div class="errors">{{t "system.archives_failed"}}<pre class="code">{{$d.ArchiveErr}}</pre></div>
 {{else if $d.Archives}}
@@ -120,7 +131,7 @@
   {{range $d.Restores}}
     <tr>
       <td>{{date .CreatedAt}}</td>
-      <td>{{.Username}}</td>
+      <td>{{if .Username}}{{.Username}}{{else}}{{t "job.trigger.schedule"}}{{end}}</td>
       <td><code>{{.Archive}}</code></td>
       <td class="paths">{{range .Paths}}<div><code>/{{.}}</code></div>{{end}}</td>
       <td>{{if .JobID}}{{if .LocalTarget}}{{t "restore.target_local"}}{{else}}{{.TargetName}}{{end}}: <code>{{.Destination}}</code>

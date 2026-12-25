@@ -10,6 +10,7 @@
   <div class="stat"><span class="label">{{t "job.trigger"}}</span><span class="value">{{t (print "job.trigger." $j.Trigger)}}{{if $j.Username}} ({{$j.Username}}){{end}}</span></div>
   {{if $j.NotifyEmail}}<div class="stat"><span class="label">{{t "notify.mailed_to"}}</span><span class="value">{{$j.NotifyEmail}}</span></div>{{end}}
   {{if $j.Archive}}<div class="stat"><span class="label">{{t "archive.name"}}</span><span class="value"><code>{{$j.Archive}}</code></span></div>{{end}}
+  {{if $j.BaseArchive}}<div class="stat"><span class="label">{{t "diff.base"}}</span><span class="value"><code>{{$j.BaseArchive}}</code></span></div>{{end}}
   {{if eq $j.Kind "restore"}}
   <div class="stat"><span class="label">{{t "restore.target"}}</span><span class="value">{{if $j.LocalTarget}}{{t "restore.target_local"}}{{else}}{{$j.TargetName}}{{end}}</span></div>
   <div class="stat"><span class="label">{{t "restore.destination"}}</span><span class="value"><code>{{$j.Destination}}</code></span></div>
@@ -20,6 +21,6 @@
 {{if eq $j.Status "running"}}
   <p class="flash info" data-reload="5">{{t "job.running"}}</p>
 {{end}}
-<h2>{{if eq $j.Kind "restore"}}{{t "job.output_restore"}}{{else}}{{t "job.output"}}{{end}}</h2>
+<h2>{{if eq $j.Kind "restore"}}{{t "job.output_restore"}}{{else if eq $j.Kind "diff"}}{{t "job.output_diff"}}{{else}}{{t "job.output"}}{{end}}</h2>
 <pre class="code log">{{if $j.Output}}{{$j.Output}}{{else}}{{t "job.no_output"}}{{end}}</pre>
 {{end}}

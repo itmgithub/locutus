@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -175,7 +176,7 @@ func (a *App) schedulePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := r.URL.Query().Get("prefix")
-	if prefix != "backup" && prefix != "prune" {
+	if !slices.Contains([]string{"backup", "prune", "diff", "restore", "summary"}, prefix) {
 		http.NotFound(w, r)
 		return
 	}
@@ -218,8 +219,13 @@ type planData struct {
 func (a *App) renderPlan(w http.ResponseWriter, r *http.Request, status int, page string, s *models.System,
 	p *models.BackupPlan, preset schedule.Preset, errs []string) {
 	prefix, title := "backup", "plan.backup_title"
-	if page == "prune_schedule" {
+	switch page {
+	case "prune_schedule":
 		prefix, title = "prune", "plan.prune_title"
+	case "diff_schedule":
+		prefix, title = "diff", "plan.diff_title"
+	case "summary_schedule":
+		prefix, title = "summary", "plan.summary_title"
 	}
 	data := planData{System: s, Plan: p, Compressions: borg.CompressionModes,
 		Schedule: a.newScheduleEditor(r, s.ID, prefix, preset), Notify: a.notifyField(r)}
@@ -289,6 +295,7 @@ func (a *App) backupPlanSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	// Without a mail server the field is not shown and the address is kept.
 	if a.store.MailConfigured() {
+		p.BackupEmailFailed = r.FormValue("email_failed") == "1"
 		if email, ok := a.notifyEmail(r); ok {
 			p.BackupEmail = email
 		} else {
@@ -376,7 +383,7 @@ func (a *App) savePlan(w http.ResponseWriter, r *http.Request, s *models.System,
 	http.Redirect(w, r, "/systems/"+itoa(s.ID), http.StatusSeeOther)
 }
 
-// archiveDelete deletes one archive of a client (backuppers only). It runs as
+// archiveDelete deletes one archive of a client (users who may back up only). It runs as
 // a job of the client, so it never overlaps with a backup or prune.
 func (a *App) archiveDelete(w http.ResponseWriter, r *http.Request) {
 	s := a.planClient(w, r)

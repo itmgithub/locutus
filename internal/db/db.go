@@ -4,14 +4,18 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite" // pure Go SQLite driver (no CGO)
+
+	"notmi.nl/locutus/internal/version"
 )
 
 // Open opens (and creates if needed) the SQLite database at path and
-// brings the schema up to date.
+// brings the schema up to date. Before the schema of an existing database is
+// changed, a copy is made next to it (see backup.go).
 func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, err
@@ -32,7 +36,7 @@ func Open(path string) (*sql.DB, error) {
 		database.Close()
 		return nil, err
 	}
-	if err := migrate(database); err != nil {
+	if err := migrate(database, path); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -223,9 +227,61 @@ UPDATE systems SET allow_unencrypted = 1, allow_relocated = 1 WHERE kind = 'repo
 ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN systems_view TEXT NOT NULL DEFAULT '';
 `,
+	// v1.5: scheduled restores and diffs of a client. restore_target_id has no
+	// foreign key on purpose: 0 is the Locutus container, and a target that is
+	// deleted must make the restore fail instead of moving it there.
+	//
+	// The job kind 'diff' and the role 'backup_restorer' are new. Before v1.5
+	// a backupper could also restore: those users get the new role, so nobody
+	// loses access; a backupper now only makes backups. SQLite cannot change a
+	// CHECK, so the columns are replaced. Do not rebuild the tables instead:
+	// dropping users would delete all sessions and assigned systems with it.
+	`
+ALTER TABLE backup_plans ADD COLUMN diff_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN diff_schedule TEXT NOT NULL DEFAULT '0 7 * * *';
+ALTER TABLE backup_plans ADD COLUMN diff_email TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN next_diff_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN restore_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN restore_schedule TEXT NOT NULL DEFAULT '0 6 * * *';
+ALTER TABLE backup_plans ADD COLUMN restore_paths TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN restore_target_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN restore_target_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN restore_destination TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN restore_overwrite INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE backup_plans ADD COLUMN restore_email TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN next_restore_at INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE jobs ADD COLUMN base_archive TEXT NOT NULL DEFAULT ''; -- diffs only: the older archive
+ALTER TABLE jobs ADD COLUMN new_kind TEXT NOT NULL DEFAULT 'backup'
+	CHECK (new_kind IN ('backup', 'prune', 'delete', 'restore', 'diff'));
+UPDATE jobs SET new_kind = kind;
+ALTER TABLE jobs DROP COLUMN kind;
+ALTER TABLE jobs RENAME COLUMN new_kind TO kind;
+
+ALTER TABLE users ADD COLUMN new_role TEXT NOT NULL DEFAULT ''
+	CHECK (new_role IN ('', 'admin', 'viewer', 'restorer', 'backupper', 'backup_restorer'));
+UPDATE users SET new_role = CASE role WHEN 'backupper' THEN 'backup_restorer' ELSE role END;
+ALTER TABLE users DROP COLUMN role;
+ALTER TABLE users RENAME COLUMN new_role TO role;
+`,
+	// v1.5 as well: a scheduled mail with a summary of the backups of a
+	// client. summary_since is the end of the previous summary, 0 before the
+	// first one. And: mail the output of a scheduled backup only when it failed.
+	`
+ALTER TABLE backup_plans ADD COLUMN backup_email_failed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN summary_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN summary_schedule TEXT NOT NULL DEFAULT '0 8 * * 1';
+ALTER TABLE backup_plans ADD COLUMN summary_email TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_plans ADD COLUMN next_summary_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN summary_since INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backup_plans ADD COLUMN summary_error TEXT NOT NULL DEFAULT '';
+`,
 }
 
-func migrate(database *sql.DB) error {
+// migrate applies the migrations that the database at path does not have yet,
+// after making a copy of it. They run in one transaction: an upgrade either
+// succeeds completely or leaves the database as it was.
+func migrate(database *sql.DB, path string) error {
 	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
 		return err
 	}
@@ -233,22 +289,47 @@ func migrate(database *sql.DB) error {
 	if err := database.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&current); err != nil {
 		return err
 	}
-	for i := current; i < len(migrations); i++ {
-		tx, err := database.Begin()
-		if err != nil {
+	if current > len(migrations) {
+		return fmt.Errorf("the database was changed by a newer version of Locutus than %s; "+
+			"start that version, or put back the backup of the database that was made before the update", version.Version)
+	}
+	saved, from := "", ""
+	if current > 0 && current < len(migrations) {
+		var err error
+		if from, err = usedBy(database, current); err != nil {
 			return err
 		}
+		saved = backupPath(path, from)
+		if err := backup(database, saved); err != nil {
+			return fmt.Errorf("the database is not updated, because it could not be backed up to %s: %w", saved, err)
+		}
+		log.Printf("database of %s backed up to %s before updating it to %s", from, saved, version.Version)
+	}
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // does nothing after Commit
+	for i := current; i < len(migrations); i++ {
 		if _, err := tx.Exec(migrations[i]); err != nil {
-			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 		if _, err := tx.Exec(`INSERT INTO schema_version (version) VALUES (?)`, i+1); err != nil {
-			tx.Rollback()
 			return err
 		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
+	}
+	if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		versionKey, version.Version); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Only the copy of the version before this one is kept, and older ones
+	// not until the update has succeeded. Between two builds of the same
+	// version the copy of the previous version is still the way back.
+	if saved != "" && from != version.Version {
+		removeOldBackups(path, saved)
 	}
 	return nil
 }

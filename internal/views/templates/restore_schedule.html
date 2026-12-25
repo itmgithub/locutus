@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$pl := .Data.Plan}}
+<p class="crumbs"><a href="/systems">{{t "systems.title"}}</a> › <a href="/systems/{{$d.System.ID}}">{{$d.System.Name}}</a> ›</p>
+<h1>{{t "plan.restore_title" $d.System.Name}}</h1>
+<p class="muted section-intro">{{t "plan.restore_hint"}}</p>
+
+<form method="post" action="/systems/{{$d.System.ID}}/schedule/restore" class="stacked">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+
+  <div class="panel">
+    <h2>{{t "plan.what_restore"}}</h2>
+    <label for="paths">{{t "plan.paths"}} <span class="hint">{{t "plan.restore_paths_hint"}}</span></label>
+    <textarea id="paths" name="paths" rows="5" class="mono" placeholder="/etc/hosts&#10;/var/www">{{$d.Paths}}</textarea>
+    <div class="row-2">
+      <div>
+        <label for="restore-target">{{t "restore.target"}}</label>
+        <select id="restore-target" name="target">
+          {{if $d.TargetHidden}}<option value="" selected>{{t "plan.restore_target_hidden"}}</option>{{end}}
+          <option value="0" {{if not $pl.RestoreTargetID}}selected{{end}}>{{t "restore.target_local"}}</option>
+          {{range $d.Targets}}<option value="{{.ID}}" {{if eq .ID $pl.RestoreTargetID}}selected{{end}}>{{.Name}}{{if not .IsRemote}} ({{t "restore.target_container"}}){{end}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="restore-destination">{{t "restore.destination"}}</label>
+        <input type="text" id="restore-destination" name="destination" class="mono" spellcheck="false" autocomplete="off" placeholder="/restore" value="{{$pl.RestoreDestination}}">
+      </div>
+    </div>
+    <p class="hint">{{t "restore.destination_hint"}}</p>
+    <label class="check"><input type="checkbox" name="overwrite" value="1" {{if $pl.RestoreOverwrite}}checked{{end}}> {{t "restore.overwrite"}}</label>
+    <p class="hint">{{t "plan.restore_overwrite_hint"}}</p>
+  </div>
+
+  <div class="panel">
+    <h2>{{t "plan.when_restore"}}</h2>
+    <label class="check"><input type="checkbox" name="restore_enabled" value="1" {{if $pl.RestoreEnabled}}checked{{end}}> {{t "plan.restore_enabled"}}</label>
+    {{template "schedule-editor" $d.Schedule}}
+    {{if $d.Notify.Enabled}}
+    <label for="notify_email">{{t "notify.label"}} <span class="hint">{{t "notify.schedule_hint"}}</span></label>
+    <input type="email" multiple id="notify_email" name="notify_email" value="{{$pl.RestoreEmail}}" placeholder="{{t "notify.placeholder"}}">
+    {{end}}
+  </div>
+
+  <div class="form-actions">
+    <button type="submit">{{t "common.save"}}</button>
+    <a class="button secondary" href="/systems/{{$d.System.ID}}">{{t "common.cancel"}}</a>
+  </div>
+</form>
+{{end}}

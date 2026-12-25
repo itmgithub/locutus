@@ -137,6 +137,7 @@ button.small, .button.small { padding: 3px 10px; font-size: 13px; }
 .badge.role-viewer { background: #e3f6e8; }
 .badge.role-restorer { background: #d7e9ff; }
 .badge.role-backupper { background: #e8dcff; }
+.badge.role-backup_restorer { background: #d3c4f7; }
 .badge.status-success { background: var(--success-bg); color: var(--success); }
 .badge.status-warning { background: var(--warning-bg); color: var(--warning); }
 .badge.status-failed { background: var(--error-bg); color: var(--danger); }
